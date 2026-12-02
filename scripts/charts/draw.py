@@ -6,7 +6,7 @@ The folder holds data.json (the history so far) and receives the four SVG files.
 changed or the day turned over, so the workflow that runs this only commits when there is something new.
 
 GitHub dates every star, so that chart is whole from the first one. It keeps no history of downloads, so that chart
-is built from the totals seen here, starting with the first run.
+is built from the totals recorded in data.json.
 
 The lettering is Patrick Hand (font-LICENSE.txt), kept as outlines in font.json so the charts look the same wherever
 they are shown. Only the Python standard library is needed.
