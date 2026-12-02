@@ -20,6 +20,11 @@ Copyright (C) 2026 the Longshot contributors, for the referenced upstream work. 
 Longshot; this attribution does not imply endorsement. See the evidence and snapshot checksums in
 [the provenance review](docs/research/LICENSING_PROVENANCE.md).
 
+## README chart lettering
+
+The README's history charts are lettered with outlines taken from **Patrick Hand**, Copyright (c) 2010-2012 Patrick
+Wagesreiter, under the SIL Open Font License 1.1 ([licence](scripts/charts/font-LICENSE.txt)). It isn't part of the app.
+
 ## Dependencies and fonts
 
 Rust crates, frontend libraries and the Cinzel/Nunito Sans fonts retain their own licences. The bundled

@@ -327,6 +327,27 @@ so viewing this page contacts them; the app itself never does. The download coun
 a release (installers, packages, checksums and source archives). Descriptions, research and testing count as
 contributions too; if you helped without a commit, open an issue or discussion and we'll credit you in the changelog.
 
+## Stars and downloads
+
+<p>
+<a href="https://github.com/KeyErrorFinn/ocarina-journal/stargazers">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/KeyErrorFinn/ocarina-journal/metrics/stars-dark.svg">
+    <img src="https://raw.githubusercontent.com/KeyErrorFinn/ocarina-journal/metrics/stars.svg" width="400" alt="Star history chart">
+  </picture>
+</a>
+<a href="https://github.com/KeyErrorFinn/ocarina-journal/releases">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/KeyErrorFinn/ocarina-journal/metrics/downloads-dark.svg">
+    <img src="https://raw.githubusercontent.com/KeyErrorFinn/ocarina-journal/metrics/downloads.svg" width="400" alt="Download history chart">
+  </picture>
+</a>
+</p>
+
+This repository draws these charts itself ([the workflow](.github/workflows/charts.yml)): a new star or release
+redraws them, and downloads are read every hour. Downloads count installers and packages only, and their history
+starts when the chart did, because GitHub keeps none.
+
 ## Legal
 
 This is an unofficial fan project. It is not licensed by Nintendo. The code is declared **GPL-3.0-or-later**
