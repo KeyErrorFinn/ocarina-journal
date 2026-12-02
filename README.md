@@ -21,7 +21,7 @@ it can show the same journal on your phone, tablet or a second monitor (see [Sec
 > Ocarina Journal contains no game files, keys, Nintendo assets or Nintendo source code. All artwork in the
 > app is original. "Zelda", "Ocarina of Time" and related names belong to Nintendo.
 
-**Status: 1.4.0.** The Windows app (first released as 1.0.0) runs and reads real saves. The Linux build is new in
+**Status: 1.4.2.** The Windows app (first released as 1.0.0) runs and reads real saves. The Linux build is new in
 1.1.0: CI builds it and starts it in a virtual display, but it hasn't yet been run against a live Linux Longshot
 game, so treat Linux as an early release (see [`docs/research/LINUX.md`](docs/research/LINUX.md)). Expect rough
 edges, and see [Known gaps](#known-gaps) for what is still unverified.

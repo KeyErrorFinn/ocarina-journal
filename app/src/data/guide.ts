@@ -241,6 +241,7 @@ export const SKULLTULA_TIPS: Record<string, Tip> = {
     "Release a bug into the soft soil outside the Lakeside Laboratory (you can plant a magic bean in it as well).",
     "Child Link and a bug in a bottle.",
   ),
+  "skulltulas/HyruleField/7": exact(RPG, "At the far south-west tip of Lake Hylia, crawl through the gap on the tiny outcrop."),
   "skulltulas/HyruleField/5": exact(RPG, "At night, on the side of the Lakeside Laboratory that faces the bridge.", "Night."),
   "skulltulas/ZoraRiver/2": exact(
     RPG,
@@ -377,7 +378,6 @@ const AREA_SKULLTULAS: Record<string, string[]> = {
     "Lon Lon Ranch: on the way out, behind the Super Cucco Search building; roll into the tree.",
     "Lon Lon Ranch: at night, on the ranch window (Boomerang).",
     "Lon Lon Ranch: in the ruined building in the south-west (Boomerang).",
-    "Lake Hylia: far south-west tip, crawl through the gap on the tiny outcrop.",
     "Lake Hylia: after the Water Temple, Longshot up to the vines in the tree near you.",
     "Lake Hylia: sink to the bottom of the Lakeside Laboratory's tank.",
     "On the lone tree at the end of a stream on the road from Kokiri Forest towards the castle: roll into it at night.",

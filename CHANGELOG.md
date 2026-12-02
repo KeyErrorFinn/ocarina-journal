@@ -6,6 +6,16 @@ that changes what players see.
 
 ## Unreleased
 
+## 1.4.2 - 2026-12-02
+
+- **Nine items have the right age.** The game places them in both ages' maps, so the app listed them for both. Now
+  Adult only: the Heart Pieces reached by a bean ride in Death Mountain Crater, on Death Mountain Trail, at the Desert
+  Colossus and in the Graveyard, the one from Dampe's race, and the Gold Skulltulas reached by a bean ride at the
+  Desert Colossus and in the Lost Woods and behind the Zora's Fountain rocks. Child only: the Lake Hylia crawl space
+  Gold Skulltula. Checked against Map Genie's maps of the remake.
+- **The Lake Hylia crawl space Gold Skulltula is on the Lake Hylia map.** It sits just off the painted edge of the
+  lake's picture, so it was listed under Hyrule Field. It also has its own spoiler now. Reported on Reddit.
+
 ## 1.4.1 - 2026-12-02
 
 - **Percentages round down.** A completion of 99.9% now reads 99%, so 100% appears only when every item is done.

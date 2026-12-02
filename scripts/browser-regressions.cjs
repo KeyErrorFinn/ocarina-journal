@@ -1048,3 +1048,29 @@ test("percentages round down, so only a complete area shows 100%", () => {
   assert.equal(pct(8, 8), 100);
   assert.equal(pct(0, 0), 0);
 });
+
+test("a collectible just off a place's painted edge belongs to that place, and one far off does not", () => {
+  const { placeAt } = load(
+    "maps.ts",
+    { react: {}, "./api": {}, "./remote": {} },
+    {},
+  );
+  // A 100 m square picture centred on (0, 0), painted only in its middle 10 by 10 cells (1 m each).
+  const bits = Array.from({ length: 100 * 100 }, (_, i) =>
+    Math.abs((i % 100) - 49.5) < 5 && Math.abs(Math.floor(i / 100) - 49.5) < 5
+      ? "1"
+      : "0",
+  ).join("");
+  const lake = {
+    within: "HyruleField",
+    center: [0, 0],
+    span: 100,
+    child: { mask: { width: 100, height: 100, bits } },
+    adult: null,
+  };
+  const idx = { places: { LakeHylia: lake } };
+  assert.equal(placeAt(idx, "HyruleField", 0, 0), "LakeHylia");
+  assert.equal(placeAt(idx, "HyruleField", 11, 0), "LakeHylia");
+  assert.equal(placeAt(idx, "HyruleField", 30, 0), "HyruleField");
+  assert.equal(placeAt(idx, "KakarikoVillage", 0, 0), "KakarikoVillage");
+});

@@ -252,14 +252,32 @@ function inMask(p: MapPlace, era: MapEra | null, x: number, z: number): boolean 
   return gx >= 0 && gy >= 0 && gx < m.width && gy < m.height && m.bits[gy * m.width + gx] === "1";
 }
 
+/** How far outside a place's painted picture a thing may sit and still belong to it, in metres. The crawl space at the
+ *  far edge of Lake Hylia holds a Gold Skulltula about 6 m beyond the paint. */
+const EDGE_SLACK = 10;
+
+/** Whether any painted cell of a place's picture lies within `slack` metres of a world position. */
+function nearMask(p: MapPlace, era: MapEra | null, x: number, z: number, slack: number): boolean {
+  const m = era?.mask;
+  if (!m) return false;
+  const { left, top } = project(p, x, z, m.height / m.width);
+  const cx = (left / 100) * m.width,
+    cy = (top / 100) * m.height,
+    reach = (slack / p.span) * m.width;
+  for (let gy = Math.max(0, Math.floor(cy - reach)); gy <= Math.min(m.height - 1, cy + reach); gy++)
+    for (let gx = Math.max(0, Math.floor(cx - reach)); gx <= Math.min(m.width - 1, cx + reach); gx++)
+      if (m.bits[gy * m.width + gx] === "1" && Math.hypot(gx + 0.5 - cx, gy + 0.5 - cy) <= reach) return true;
+  return false;
+}
+
 /** The place a position in `area`'s Banc belongs to: a place drawn inside it (Lake Hylia in Hyrule Field) when the
- *  point falls on that place's own picture, else the area itself. */
+ *  point falls on that place's own picture, or else just off its edge, and otherwise the area itself. */
 export function placeAt(idx: MapIndex | null, area: string, x: number, z: number): string {
   if (!idx) return area;
-  for (const [id, p] of Object.entries(idx.places)) {
-    if (p.within === area && (inMask(p, p.child, x, z) || inMask(p, p.adult, x, z))) return id;
-  }
-  return area;
+  const inside = Object.entries(idx.places).filter(([, p]) => p.within === area);
+  const on = inside.find(([, p]) => inMask(p, p.child, x, z) || inMask(p, p.adult, x, z));
+  const near = on ?? inside.find(([, p]) => nearMask(p, p.child, x, z, EDGE_SLACK) || nearMask(p, p.adult, x, z, EDGE_SLACK));
+  return near ? near[0] : area;
 }
 
 /** The report with every entry moved to the place it is drawn in (see placeAt). */
