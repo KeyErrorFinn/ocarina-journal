@@ -19,6 +19,35 @@ Nothing here is an N64 memory structure. The remake is a different engine whose 
 
 The game offers **one save slot per profile** according to review coverage (Wikipedia). **[S]** But the on-disk layout supports multiple `slot_NN` folders, and 278 real slots were opened by PR 1401's author, so "multiple slots" means multiple profiles/imports. How the Load screen picks the "newest" is the bridge's `newest` flag. **[C]**
 
+### Newer launcher and builds
+
+**[V]** by reading Longshot's source at commits `7efa670` and `77ab34b1` and LongshotLauncher's at `50f0cb2`, and on a
+Windows install of `nightly-1000-77ab34b1` (2 December 2026): the app's tests read its maps and a save, and its search
+found the build and the profile's saves with nothing set.
+
+- The launcher's data folder is `%LOCALAPPDATA%\Longshot\data` unless `dataFolder` in
+  `%LOCALAPPDATA%\LongshotLauncher\launcher-settings.json` names another; beside a portable launcher it is
+  `Longshot\data`. Builds are `<data>\versions\<id>\builds\<build>`; the version's `Longshot.exe` is the builder.
+- One player's install keeps `versions\` and `profiles\` directly in `%LOCALAPPDATA%\LongshotLauncher\` instead
+  **[I]** (issue #22), so that folder is looked in as a data folder too.
+- A build holds `longshot.exe` itself, `data\image.bin`, `data\longshot_romfs.idx`, `config\` and `diagnostics\`.
+  There is no `romfs` folder: the index says where each file is in the player's `.nup`
+  (`builder/crates/game-files/src/romfs.rs`; the app's reader is `crates/oj-gamedata/src/romfs.rs`).
+- A profile (`<data>\profiles\<id>\`) has `profile.json` (among others `version`, the version's folder name,
+  `start_slot` and `last_played`), `settings.ini` and `saves\`. A game is started on one with `LONGSHOT_PROFILE`.
+- **Saves are `saves\save\<user id>\`.** `saves\save-work\<user id>\` is the game's working copy, written again from
+  `save` when the game starts and committed back when it saves (`host/nn_fs.c`; seen on the install: every slot of the
+  copy dated to the start, with the same bytes as in `save`). The same pair exists under older data folders. So the
+  app reads `save`, and uses the copy's times only to tell which install was played last.
+- `longshot_env.txt` is read from the profile if it has one, else from the build's `config\` (`host/hos_main.c`).
+- The control bridge still says protocol 1, with the same fields in its `oot` samples (`host/control.c`,
+  `game/oot_state_tap.c`). **[U]** against a running nightly.
+
+Because Longshot's layout has changed more than once, the app also searches Longshot's folders, and any folder its
+launchers' `.json` files name, for the signs of a game (`romfs\GameData`, or `longshot_romfs.idx`) and of saves
+(`slot_NN\progress.sav`), whatever the folders are called (`app/src-tauri/src/discover.rs`). A change to the file
+formats themselves still needs the app updated.
+
 ## 2. Save file binary layout (little-endian) **[C]** per PR 1401 header
 
 ```

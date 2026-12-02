@@ -225,8 +225,41 @@ pub fn default_data_dir() -> Option<PathBuf> {
     }
 }
 
-/// The save roots under the data folder. Older Longshot builds keep saves in `save`; newer ones were seen
-/// writing to `save-work` while `save` stopped changing [I: observed on one install, not in Longshot's docs].
+/// The newer launcher's data folder, which holds `versions` and `profiles` [V: LongshotLauncher's `docs/paths.md` at
+/// commit 50f0cb2].
+pub fn launcher_install_data() -> Option<PathBuf> {
+    #[cfg(windows)]
+    return Some(PathBuf::from(std::env::var_os("LOCALAPPDATA")?).join("Longshot").join("data"));
+    #[cfg(unix)]
+    return default_data_dir();
+}
+
+/// Where the launchers keep their own settings.
+pub fn launcher_settings_dir() -> Option<PathBuf> {
+    #[cfg(windows)]
+    return Some(PathBuf::from(std::env::var_os("LOCALAPPDATA")?).join("LongshotLauncher"));
+    #[cfg(unix)]
+    return Some(default_data_dir()?.join("launcher"));
+}
+
+/// A data folder chosen in the launcher's settings.
+fn chosen_launcher_data() -> Option<PathBuf> {
+    let raw = std::fs::read(launcher_settings_dir()?.join("launcher-settings.json")).ok()?;
+    let value: serde_json::Value = serde_json::from_slice(&raw).ok()?;
+    value["dataFolder"].as_str().map(PathBuf::from).filter(|p| p.is_absolute())
+}
+
+/// A folder and the places under it that hold saves of their own: each launcher profile's `saves`, and the `profile`
+/// beside a version run by itself.
+fn with_profiles(data: PathBuf) -> Vec<PathBuf> {
+    let mut out = vec![data.join("profile").join("saves"), data.join("saves")];
+    let profiles = std::fs::read_dir(data.join("profiles")).into_iter().flatten().flatten();
+    out.extend(profiles.map(|p| p.path().join("saves")));
+    out.push(data);
+    out
+}
+
+/// The save roots under the data folder: the saves, and the game's working copy of them (see [`most_active`]).
 const SAVE_ROOTS: [&str; 2] = ["save", "save-work"];
 
 /// The first user folder (by name) under `root`.
@@ -245,8 +278,7 @@ fn newest_progress(user: &Path) -> Option<std::time::SystemTime> {
         .max()
 }
 
-/// The first user folder under Longshot's save root; where both `save` and `save-work` exist, the one whose
-/// saves changed most recently. `OJ_SAVE_DIR` selects one explicitly.
+/// The save folder in use under Longshot's data folder. `OJ_SAVE_DIR` selects one explicitly.
 pub fn default_save_dir() -> Option<PathBuf> {
     default_save_dir_near(None)
 }
@@ -255,12 +287,21 @@ pub fn default_save_dir() -> Option<PathBuf> {
 /// folder `game` (a few folders above the build) and in its per-user install folder. The folder whose saves changed
 /// most recently wins, so a stale copy in the data folder doesn't hide the ones the game is writing now.
 pub fn default_save_dir_near(game: Option<&Path>) -> Option<PathBuf> {
+    default_save_dir_among(game, &[])
+}
+
+/// [`default_save_dir_near`], with further user save folders found some other way to choose among.
+pub fn default_save_dir_among(game: Option<&Path>, more: &[PathBuf]) -> Option<PathBuf> {
     if let Some(dir) = std::env::var_os("OJ_SAVE_DIR").map(PathBuf::from).filter(|p| p.is_dir()) {
         return Some(dir);
     }
     let mut roots: Vec<PathBuf> = default_data_dir().into_iter().collect();
+    roots.extend(launcher_install_data());
+    roots.extend(chosen_launcher_data());
+    // Some installs keep versions and profiles in the launcher's settings folder itself [I: one player's report].
+    roots.extend(launcher_settings_dir());
     roots.extend(launcher_data_roots(game));
-    roots.iter().filter_map(|r| pick_save_dir(r)).max_by_key(|u| newest_progress(u))
+    most_active(roots.into_iter().flat_map(with_profiles).flat_map(|r| users_of(&r)).chain(more.iter().cloned()))
 }
 
 /// Where a Longshot launcher can keep its data apart from the data folder [I: layout seen in a third-party tracker's
@@ -285,12 +326,36 @@ fn launcher_data_roots(game: Option<&Path>) -> Vec<PathBuf> {
     out
 }
 
-fn pick_save_dir(data: &Path) -> Option<PathBuf> {
-    SAVE_ROOTS.iter().filter_map(|r| first_user(&data.join(r))).max_by_key(|u| newest_progress(u))
+/// The first user folder of each save root under `data`.
+fn users_of(data: &Path) -> Vec<PathBuf> {
+    SAVE_ROOTS.iter().filter_map(|r| first_user(&data.join(r))).collect()
+}
+
+/// The folder to read for a user save folder, and when it was last in use. The game keeps its saves in `save/<user>`
+/// and works on a copy in `save-work/<user>`, which it writes afresh at every start [V: Longshot's `host/nn_fs.c` at
+/// commit 77ab34b1, and seen on an install: all slots of the copy dated to the start]. So the saves are read from
+/// `save`, while the copy's times still show which of several installs was played last.
+fn settled(user: PathBuf) -> (PathBuf, Option<SystemTime>) {
+    let sibling = |root: &str| Some(user.parent()?.parent()?.join(root).join(user.file_name()?));
+    let in_root = |root: &str| user.parent().and_then(Path::file_name).is_some_and(|n| n == root);
+    let (kept, copy) = if in_root("save-work") {
+        (sibling("save"), Some(user.clone()))
+    } else if in_root("save") {
+        (Some(user.clone()), sibling("save-work"))
+    } else {
+        (Some(user.clone()), None)
+    };
+    let used = [&kept, &copy].into_iter().flatten().filter_map(|u| newest_progress(u)).max();
+    (kept.filter(|k| is_user_dir(k)).unwrap_or(user), used)
+}
+
+/// Of several user save folders, the one in use: the one played most recently. `None` if none holds a save.
+pub fn most_active(users: impl IntoIterator<Item = PathBuf>) -> Option<PathBuf> {
+    users.into_iter().map(settled).filter(|(u, _)| is_user_dir(u)).max_by_key(|(_, used)| *used).map(|(u, _)| u)
 }
 
 /// Whether `dir` is a user save folder: it holds at least one `slot_NN/progress.sav`.
-fn is_user_dir(dir: &Path) -> bool {
+pub fn is_user_dir(dir: &Path) -> bool {
     std::fs::read_dir(dir)
         .into_iter()
         .flatten()
@@ -299,15 +364,22 @@ fn is_user_dir(dir: &Path) -> bool {
 }
 
 /// Turns a folder the player points at into the user save folder to read. It can be the user folder itself, a `save`
-/// or `save-work` folder, or Longshot's data folder (the one that holds them). Where several fit, the one whose saves
-/// changed most recently wins. `None` if nothing under it holds a `slot_NN/progress.sav`.
+/// or `save-work` folder, or Longshot's data folder (the one that holds them). Where several fit, the one played most
+/// recently wins. `None` if nothing under it holds a `slot_NN/progress.sav`.
 pub fn resolve_save_dir(chosen: &Path) -> Option<PathBuf> {
     if is_user_dir(chosen) {
-        return Some(chosen.to_path_buf());
+        return most_active([chosen.to_path_buf()]);
     }
     let mut found: Vec<PathBuf> = [first_user(chosen)].into_iter().flatten().collect();
-    found.extend(SAVE_ROOTS.iter().filter_map(|r| first_user(&chosen.join(r))));
-    found.into_iter().filter(|u| is_user_dir(u)).max_by_key(|u| newest_progress(u))
+    found.extend(with_profiles(chosen.to_path_buf()).iter().flat_map(|root| users_of(root)));
+    most_active(found)
+}
+
+/// The launcher profile a user save folder belongs to (`<profile>/saves/save/<user>`).
+pub fn profile_of(user: &Path) -> Option<PathBuf> {
+    let saves = data_dir_of(user)?;
+    let profile = saves.parent()?;
+    (saves.file_name()? == "saves" && profile.join("profile.json").is_file()).then(|| profile.to_path_buf())
 }
 
 /// The Longshot data folder a user save folder sits in (`<data>/save/<user>`), or `None` for any other layout.
@@ -344,22 +416,47 @@ mod tests {
     use super::*;
 
     #[test]
-    fn prefers_the_save_root_that_changed_last() {
-        let data = std::env::temp_dir().join(format!("oj-saveroots-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&data);
-        let put = |root: &str, secs: u64| {
-            let slot = data.join(root).join("user0").join("slot_00");
-            std::fs::create_dir_all(&slot).unwrap();
-            let f = std::fs::File::create(slot.join("progress.sav")).unwrap();
+    fn reads_the_saves_and_ranks_installs_by_their_working_copies() {
+        let root = std::env::temp_dir().join(format!("oj-saveroots-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let put = |data: &str, kind: &str, secs: u64| {
+            let user = root.join(data).join(kind).join("user0");
+            std::fs::create_dir_all(user.join("slot_00")).unwrap();
+            let f = std::fs::File::create(user.join("slot_00").join("progress.sav")).unwrap();
             f.set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_secs(secs)).unwrap();
+            user
         };
-        put("save", 1_000);
-        assert_eq!(pick_save_dir(&data), Some(data.join("save").join("user0")));
-        put("save-work", 2_000);
-        assert_eq!(pick_save_dir(&data), Some(data.join("save-work").join("user0")));
-        put("save", 3_000);
-        assert_eq!(pick_save_dir(&data), Some(data.join("save").join("user0")));
-        let _ = std::fs::remove_dir_all(&data);
+        let find = |data: &str| most_active(users_of(&root.join(data)));
+        // Only a working copy: it is all there is.
+        let copy = put("a", "save-work", 5_000);
+        assert_eq!(find("a"), Some(copy.clone()));
+        // The saves themselves are read, even while the copy is newer (every start of the game rewrites it).
+        let kept = put("a", "save", 1_000);
+        assert_eq!(find("a"), Some(kept.clone()));
+        assert_eq!(resolve_save_dir(&copy), Some(kept.clone()));
+        // Of two installs holding the same saves, the one started last is in use.
+        let other = put("b", "save", 1_000);
+        put("b", "save-work", 9_000);
+        assert_eq!(most_active([kept.clone(), other.clone()]), Some(other.clone()));
+        put("a", "save-work", 10_000);
+        assert_eq!(most_active([other, copy]), Some(kept));
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn finds_the_profile_saves_of_a_portable_launcher_from_its_build() {
+        let root = std::env::temp_dir().join(format!("oj-portable-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let data = root.join("Longshot").join("Longshot").join("data");
+        let game = data.join("versions").join("0123456789abcdef").join("builds").join("default");
+        let user = data.join("profiles").join("default").join("saves").join("save").join("user0");
+        std::fs::create_dir_all(&game).unwrap();
+        std::fs::create_dir_all(user.join("slot_00")).unwrap();
+        std::fs::File::create(user.join("slot_00").join("progress.sav")).unwrap();
+        let found: Vec<_> =
+            launcher_data_roots(Some(&game)).into_iter().flat_map(with_profiles).flat_map(|r| users_of(&r)).collect();
+        assert!(found.contains(&user), "{found:?}");
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
@@ -388,7 +485,7 @@ mod tests {
         let slot = data.join("user").join("save").join("user0").join("slot_00");
         std::fs::create_dir_all(&slot).unwrap();
         std::fs::File::create(slot.join("progress.sav")).unwrap();
-        let found: Vec<_> = launcher_data_roots(Some(&game)).iter().filter_map(|r| pick_save_dir(r)).collect();
+        let found: Vec<_> = launcher_data_roots(Some(&game)).iter().flat_map(|r| users_of(r)).collect();
         assert!(found.contains(&data.join("user").join("save").join("user0")), "{found:?}");
         let _ = std::fs::remove_dir_all(&root);
     }
@@ -457,5 +554,21 @@ mod tests {
         let s = Save::read(Path::new(&p)).unwrap();
         assert!(s.flag_count() > 1000);
         assert!(s.get(known::rupees()).is_some());
+    }
+
+    #[test]
+    fn finds_the_saves_of_a_launcher_profile() {
+        let data = std::env::temp_dir().join(format!("oj-profiles-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&data);
+        let profile = data.join("profiles").join("default");
+        let user = profile.join("saves").join("save").join("user0");
+        std::fs::create_dir_all(user.join("slot_00")).unwrap();
+        std::fs::write(user.join("slot_00").join("progress.sav"), b"x").unwrap();
+        std::fs::write(profile.join("profile.json"), b"{}").unwrap();
+        assert_eq!(resolve_save_dir(&data), Some(user.clone()));
+        assert_eq!(resolve_save_dir(&profile), Some(user.clone()));
+        assert_eq!(profile_of(&user), Some(profile));
+        assert_eq!(profile_of(&data.join("save").join("user0")), None);
+        std::fs::remove_dir_all(data).unwrap();
     }
 }

@@ -6,6 +6,8 @@
 //! checks it against a save. The rules follow Longshot's save editor (PR #1655); this is an independent Rust
 //! implementation, tested against that tool's output. **Nothing from the game is stored in this repository.**
 
+mod romfs;
+pub use romfs::holds_game;
 pub mod beans;
 pub mod files;
 pub mod lore;

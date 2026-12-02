@@ -2,6 +2,8 @@ import { useEffect, useState, type ReactNode } from "react";
 import { invoke, isRemote } from "../ipc";
 import * as Ic from "../components/icons";
 import { Header, SettingRow, Toggle } from "../components/chrome";
+import { ControllerPanel } from "../components/ControllerPanel";
+import { GameFolder } from "../components/GameFolder";
 import { SaveFolder } from "../components/SaveFolder";
 import { ThisScreen } from "../components/ThisScreen";
 import { UpdateCheck } from "../components/UpdateCheck";
@@ -9,6 +11,7 @@ import { WindowPanel } from "../components/WindowControls";
 import { qrPath } from "../data/scorecode";
 import { EMPTY, type LiveState, type RemoteScreen } from "../model";
 import type { WindowMode } from "../windowMode";
+import type { useController } from "../controller";
 
 /** One card of the Settings page: an icon and a heading over its rows. */
 function Section({ id, title, icon, children }: { id: string; title: string; icon: ReactNode; children: ReactNode }) {
@@ -247,11 +250,13 @@ export function Settings({
   reportError,
   win,
   setWin,
+  pad,
   onHome,
 }: {
   s: LiveState;
   reportError: string | null;
   win: WindowMode;
+  pad: ReturnType<typeof useController>;
   setWin: (m: WindowMode) => void;
   onHome: () => void;
 }) {
@@ -292,7 +297,7 @@ export function Settings({
                 <summary>Folders and connection details</summary>
                 <div className="set-kv">
                   <span className="set-k">Game folder</span>
-                  <code className="set-path selectable">{s.game_dir ?? "Not detected (found when the game runs, or set OJ_GAME)"}</code>
+                  <code className="set-path selectable">{s.game_folder ?? "Not found (choose it under Game folder)"}</code>
                 </div>
                 <div className="set-kv">
                   <span className="set-k">Save folder</span>
@@ -317,6 +322,12 @@ export function Settings({
           )}
 
           {!isRemote && (
+            <Section id="game" title="Game folder" icon={<Ic.Folder />}>
+              <GameFolder s={s} />
+            </Section>
+          )}
+
+          {!isRemote && (
             <Section id="saves" title="Save folder" icon={<Ic.Folder />}>
               <SaveFolder s={s} />
             </Section>
@@ -337,6 +348,12 @@ export function Settings({
           {!isRemote && (
             <Section id="window" title="Window" icon={<Ic.WindowFrame />}>
               <WindowPanel mode={win} set={setWin} />
+            </Section>
+          )}
+
+          {!isRemote && pad.supported && (
+            <Section id="controller" title="Controller" icon={<Ic.Pad />}>
+              <ControllerPanel {...pad} />
             </Section>
           )}
 

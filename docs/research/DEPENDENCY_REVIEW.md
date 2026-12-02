@@ -17,3 +17,10 @@ Target: `x86_64-pc-windows-msvc`. Exact versions are in Cargo.lock and app/pnpm-
 OSV package/version queries and `pnpm audit --prod` were used to identify advisories; they cannot prove that
 all vulnerabilities are known. Third-party licence texts and source references are bundled with the app.
 No blanket advisory suppression or automatic dependency updates were introduced.
+
+## Controller reading (2026-12-02)
+
+`hidapi` 2.6.7 (MIT), Windows only, with its pure-Rust `windows-native` backend, so no C library is built or
+shipped. XInput does not report a Switch Pro Controller; this reads its input reports. The app calls only the
+device list, open and read: it writes no output or feature report to the controller.
+

@@ -1578,6 +1578,19 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7f24254aa9a54b5c858eaee2f5bccdb46aaf0e486a595ed5fd8f86ba55232a70"
 
 [[package]]
+name = "hidapi"
+version = "2.6.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "818c0e1d27887aaf76fe737042e27a66b796a7b099e6d2e1a72d106c2dff3fa6"
+dependencies = [
+ "cc",
+ "cfg-if",
+ "libc",
+ "pkg-config",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "html5ever"
 version = "0.39.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2564,9 +2577,10 @@ dependencies = [
 
 [[package]]
 name = "ocarina-journal"
-version = "1.4.2"
+version = "1.5.0"
 dependencies = [
  "futures",
+ "hidapi",
  "jiff",
  "oj-bridge",
  "oj-gamedata",
@@ -2583,11 +2597,12 @@ dependencies = [
  "tauri-plugin-opener",
  "tokio",
  "ureq",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
 name = "oj-bridge"
-version = "1.4.2"
+version = "1.5.0"
 dependencies = [
  "futures",
  "oj-protocol",
@@ -2600,7 +2615,7 @@ dependencies = [
 
 [[package]]
 name = "oj-gamedata"
-version = "1.4.2"
+version = "1.5.0"
 dependencies = [
  "jpeg-encoder",
  "oj-savefile",
@@ -2614,7 +2629,7 @@ dependencies = [
 
 [[package]]
 name = "oj-journal"
-version = "1.4.2"
+version = "1.5.0"
 dependencies = [
  "oj-protocol",
  "oj-testkit",
@@ -2624,7 +2639,7 @@ dependencies = [
 
 [[package]]
 name = "oj-protocol"
-version = "1.4.2"
+version = "1.5.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -2633,7 +2648,7 @@ dependencies = [
 
 [[package]]
 name = "oj-remote"
-version = "1.4.2"
+version = "1.5.0"
 dependencies = [
  "axum",
  "futures",
@@ -2646,15 +2661,16 @@ dependencies = [
 
 [[package]]
 name = "oj-savefile"
-version = "1.4.2"
+version = "1.5.0"
 dependencies = [
  "serde",
+ "serde_json",
  "thiserror 2.0.21",
 ]
 
 [[package]]
 name = "oj-testkit"
-version = "1.4.2"
+version = "1.5.0"
 dependencies = [
  "futures",
  "oj-protocol",

@@ -346,7 +346,14 @@ export function AreaMap(props: {
     <div className="mapwrap">
       {usePicture ? (
         <>
-          <PanZoom aspect={aspect} cover={1.7} focus={link ? { x: link.left / 100, y: link.top / 100 } : centre} focusKey={`${area}:${floor}:${!!link}`}>
+          {/* (the key says whether Link is in this area, not whether he is drawn: he is hidden on the other age's picture,
+              and switching ages must not move the map) */}
+          <PanZoom
+            aspect={aspect}
+            cover={1.7}
+            focus={link ? { x: link.left / 100, y: link.top / 100 } : centre}
+            focusKey={`${area}:${floor}:${here && !!game?.pos}`}
+          >
             {(_zoom, view) => (img ? layer(view.px) : null)}
           </PanZoom>
           {!img && (

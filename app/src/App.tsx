@@ -5,6 +5,8 @@ import { withEras } from "./eraOverrides";
 import { cat, setPlaceNames, type Report, type ReportFile } from "./report";
 import { useLocal, useShared } from "./store";
 import { progress } from "./sharedProgress";
+import { useController } from "./controller";
+import { PadOverlay } from "./components/PadOverlay";
 import { UpdatePrompt } from "./components/UpdatePrompt";
 import { OverlayBar } from "./components/WindowControls";
 import { useApplyWindowMode, WINDOW_DEFAULTS, type WindowMode } from "./windowMode";
@@ -39,6 +41,7 @@ export function App() {
   const [savedWin, setWin] = useLocal<Partial<WindowMode>>("window.mode", {});
   const win: WindowMode = { ...WINDOW_DEFAULTS, ...savedWin };
   useApplyWindowMode(win);
+  const pad = useController();
   // A second screen can lose the app (closed on the PC, or its second screen switched off). It says so and keeps asking.
   const [offline, setOffline] = useState(false);
   useEffect(() => onLink((l) => setOffline(l === "down")), []);
@@ -163,7 +166,7 @@ export function App() {
       body = <Quiz onHome={home} />;
       break;
     case "settings":
-      body = <Settings s={s} reportError={repErr} win={win} setWin={setWin} onHome={home} />;
+      body = <Settings s={s} reportError={repErr} win={win} setWin={setWin} pad={pad} onHome={home} />;
       break;
     default:
       body = (
@@ -185,6 +188,7 @@ export function App() {
         </div>
       </div>
       {!isRemote && !win.frame && <OverlayBar mode={win} set={setWin} />}
+      {!isRemote && pad.prefs.on && <PadOverlay prefs={pad.prefs} />}
       {offline && (
         <div className="offline" role="alertdialog" aria-labelledby="offline-title" aria-describedby="offline-text">
           <h1 id="offline-title">Can't reach Ocarina Journal</h1>

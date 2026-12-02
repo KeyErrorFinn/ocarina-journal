@@ -67,6 +67,11 @@ export const WindowFrame = () => (
   </I>
 );
 /** A circled "i". */
+export const Pad = () => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    <path d="M7 7h10a5 5 0 0 1 4.9 6l-.7 3.4a2.4 2.4 0 0 1-4.2 1.1L15 15H9l-2 2.5a2.4 2.4 0 0 1-4.2-1.1L2.1 13A5 5 0 0 1 7 7zM7.5 9.5v3M6 11h3M16 10h.01M18 12h.01" />
+  </svg>
+);
 export const Info = () => (
   <I>
     <circle cx="12" cy="12" r="9" />

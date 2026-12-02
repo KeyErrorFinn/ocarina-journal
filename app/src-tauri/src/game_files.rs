@@ -1,8 +1,8 @@
 //! Reads from the player's game folder: the report, maps, tapestry, lore, rumours, sounds and bean soil.
 
-use crate::platform;
+use crate::game_dir;
 use crate::save_log::note_saves;
-use crate::settings::{current_save_dir, save_dir};
+use crate::settings::{chosen_game_dir, current_save_dir, save_dir};
 use crate::storage::{data_dir, write_atomic};
 use crate::{emit, Shared};
 use serde::Serialize;
@@ -25,38 +25,16 @@ pub(crate) struct ReportCache {
 
 pub(crate) struct Reports(pub(crate) Mutex<ReportCache>);
 
-/// The game folder: `OJ_GAME`, the running game's folder, else the newest build under `~/Games/Longshot` (directly, or inside a channel folder such as `stable/`).
+/// The game folder: `OJ_GAME`, the player's choice, the running game's folder, else the newest build in the places
+/// Longshot is known to use (see `game_dir`).
 pub(crate) fn find_game_dir(running: Option<&str>) -> Option<std::path::PathBuf> {
-    let ok = |p: &std::path::Path| p.join("romfs").join("GameData").is_dir() || p.join("GameData").is_dir();
-    if let Some(p) = std::env::var_os("OJ_GAME").map(std::path::PathBuf::from).filter(|p| ok(p)) {
-        return Some(p);
-    }
-    if let Some(p) = running.map(std::path::PathBuf::from).filter(|p| ok(p)) {
-        return Some(p);
-    }
-    newest_build(&platform::home_dir()?.join("Games").join("Longshot"))
-}
-
-pub(crate) fn newest_build(root: &std::path::Path) -> Option<std::path::PathBuf> {
-    let ok = |p: &std::path::Path| p.join("romfs").join("GameData").is_dir() || p.join("GameData").is_dir();
-    if ok(root) {
-        return Some(root.to_path_buf());
-    }
-    // Builds sit either directly under the root (`v3.0.0-rc.4`) or one level deeper, under a release channel
-    // (`stable/v3.1.1`); look at both and take the most recently changed.
-    let subdirs = |p: &std::path::Path| -> Vec<std::path::PathBuf> {
-        std::fs::read_dir(p).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.is_dir()).collect()
-    };
-    let mut dirs = Vec::new();
-    for first in subdirs(root) {
-        if ok(&first) {
-            dirs.push(first);
-        } else {
-            dirs.extend(subdirs(&first).into_iter().filter(|p| ok(p)));
-        }
-    }
-    dirs.sort_by_key(|p| std::fs::metadata(p).and_then(|m| m.modified()).ok());
-    dirs.pop()
+    let ok = |p: &std::path::PathBuf| oj_gamedata::holds_game(p);
+    std::env::var_os("OJ_GAME")
+        .map(std::path::PathBuf::from)
+        .filter(ok)
+        .or_else(|| chosen_game_dir().lock().unwrap().as_deref().and_then(game_dir::newest_build))
+        .or_else(|| running.map(std::path::PathBuf::from).filter(ok))
+        .or_else(game_dir::find_installed)
 }
 
 pub(crate) fn newest_save_ms(dir: &std::path::Path) -> u64 {
@@ -84,8 +62,7 @@ pub(crate) fn report_file() -> Option<ReportFile> {
 pub(crate) fn build_report(cache: &mut ReportCache, game_dir: Option<&str>) -> Result<Option<ReportFile>, String> {
     let saves = save_dir(game_dir).ok_or("no Longshot save folder found")?;
     let stamp = newest_save_ms(&saves);
-    let dir =
-        find_game_dir(game_dir).ok_or("no Longshot game folder found (set OJ_GAME to the folder that holds romfs)")?;
+    let dir = find_game_dir(game_dir).ok_or("no Longshot game folder found (choose it in Settings)")?;
     if let Some((d, s, r)) = &cache.built {
         if *d == dir && *s == stamp {
             return Ok(Some(r.clone()));
@@ -152,8 +129,7 @@ pub(crate) fn map_source(
     app: &AppHandle,
 ) -> Result<(std::path::PathBuf, Arc<oj_gamedata::files::GameFiles>, serde_json::Value), String> {
     let game_dir = app.state::<Shared>().0.lock().unwrap().game_dir.clone();
-    let dir = find_game_dir(game_dir.as_deref())
-        .ok_or("no Longshot game folder found (set OJ_GAME to the folder that holds romfs)")?;
+    let dir = find_game_dir(game_dir.as_deref()).ok_or("no Longshot game folder found (choose it in Settings)")?;
     let maps = app.state::<Maps>();
     let mut slot = maps.0.lock().unwrap();
     if let Some((d, f, i)) = slot.as_ref().filter(|(d, _, _)| *d == dir) {
@@ -292,22 +268,6 @@ pub(crate) async fn map_image_of(app: AppHandle, name: String) -> Result<Vec<u8>
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn finds_builds_directly_under_the_root_and_inside_a_channel_folder() {
-        let root = std::env::temp_dir().join(format!("oj-builds-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
-        // The newest build is the one made last; wait so the folder times differ on coarse filesystems.
-        let make = |rel: &str| {
-            std::thread::sleep(std::time::Duration::from_millis(1_100));
-            std::fs::create_dir_all(root.join(rel).join("romfs").join("GameData")).unwrap();
-        };
-        make("v3.0.0-rc.4");
-        assert_eq!(newest_build(&root), Some(root.join("v3.0.0-rc.4")));
-        make("stable/v3.1.1");
-        assert_eq!(newest_build(&root), Some(root.join("stable").join("v3.1.1")));
-        let _ = std::fs::remove_dir_all(&root);
-    }
 
     /// Builds the report from the real install on this PC. Opt in with `OJ_TEST_REAL=1` (it reads your game and saves,
     /// read-only, and needs them to exist).

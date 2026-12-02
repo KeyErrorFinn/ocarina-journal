@@ -108,6 +108,7 @@ pub(crate) fn remote_view(s: &LiveState) -> serde_json::Value {
     let mut v = s.clone();
     v.save_dir = None;
     v.game_dir = None;
+    v.game_folder = None;
     v.pipe = String::new();
     v.last_error = None;
     v.remote = RemoteInfo::default();

@@ -121,7 +121,7 @@ export function MapScreen({ report: raw, game, connected, onHome, start }: Props
         </div>
         <p className="empty" style={{ marginTop: "5em" }}>
           The map needs the list of chests, Gold Skulltulas and Heart pieces, which this app reads from your own Longshot game folder and save. It could not
-          find them yet. Start Longshot once, or set OJ_GAME to the folder that holds romfs.
+          find them yet. Start Longshot once, or choose your game folder in Settings.
         </p>
       </div>
     );

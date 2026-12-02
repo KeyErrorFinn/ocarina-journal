@@ -1,4 +1,5 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { PAD_MAP, type MapSteer } from "../../padNav";
 
 /** Hand-drawn-style paper, used when the game's own map pictures cannot be read. Not any in-game map. */
 export function Paper({ seed, world }: { seed: string; world?: boolean }) {
@@ -126,6 +127,23 @@ export function PanZoom({
     setZ(nz);
     setT(clamp(px - (px - t.x) * k, py - (py - t.y) * k, w, w * aspect));
   };
+  // The controller moves the map, and its triggers zoom about its pointer or else the middle (see padNav.ts).
+  useEffect(() => {
+    const el = view.current;
+    if (!el) return;
+    const steer = (e: Event) => {
+      const { x, y, zoom, at } = (e as CustomEvent<MapSteer>).detail;
+      if (zoom) {
+        const p = at ? local({ clientX: at.x, clientY: at.y }) : { x: vw / 2, y: vh / 2 };
+        zoomAt(z * (1 + zoom * 0.035), p.x, p.y);
+      } else {
+        placed.current.touched = true;
+        setT((o) => clamp(o.x - x * 12, o.y + y * 12));
+      }
+    };
+    el.addEventListener(PAD_MAP, steer);
+    return () => el.removeEventListener(PAD_MAP, steer);
+  });
   const local = (e: { clientX: number; clientY: number }) => {
     const r = view.current!.getBoundingClientRect();
     return { x: e.clientX - r.left, y: e.clientY - r.top };
@@ -177,7 +195,7 @@ export function PanZoom({
         drag.current.pts.delete(e.pointerId);
       }}
       onClickCapture={(e) => {
-        if (drag.current.moved > 4) {
+        if (e.detail && drag.current.moved > 4) {
           e.stopPropagation();
           e.preventDefault();
         }
