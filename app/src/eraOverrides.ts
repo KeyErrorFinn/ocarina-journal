@@ -1,8 +1,8 @@
 import { ERAS } from "./data/eras";
 import type { ReportFile } from "./report";
 
-/** A report whose entries without an age from the game's files get the one written in data/eras.ts. Entries that already
- *  have an age from the game are never changed. */
+/** A report whose entries named in data/eras.ts get the age written there, which was confirmed in play and so wins over
+ *  what the game's placement files say. */
 export function withEras(file: ReportFile): ReportFile {
   return {
     ...file,
@@ -10,7 +10,7 @@ export function withEras(file: ReportFile): ReportFile {
       ...file.report,
       categories: file.report.categories.map((c) => ({
         ...c,
-        entries: c.entries.map((e) => (e.eras?.length || !ERAS[e.id] ? e : { ...e, eras: ERAS[e.id] })),
+        entries: c.entries.map((e) => (ERAS[e.id] ? { ...e, eras: ERAS[e.id] } : e)),
       })),
     },
   };

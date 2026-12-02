@@ -153,7 +153,8 @@ export function areaRows(r: Report | null): AreaRow[] {
   return [...rows.values()];
 }
 
-export const pct = (have: number, of: number) => (of ? Math.round((100 * have) / of) : 0);
+/** A percentage rounded down, so anything short of complete never shows as 100%. */
+export const pct = (have: number, of: number) => (of ? Math.floor((100 * have) / of) : 0);
 
 /** Overall completion over the four map kinds. The weighting is this app's, not the game's. */
 export function overall(r: Report | null): number {
@@ -164,8 +165,11 @@ export function overall(r: Report | null): number {
   );
 }
 
+/** An entry as the map draws it: with its kind and where it is. */
+export type MapEntry = RepEntry & { kind: MapKind; pos: Vec3 | null };
+
 export function entriesFor(r: Report | null, area: string, kinds: readonly MapKind[] = MAP_KINDS) {
-  const out: (RepEntry & { kind: MapKind; pos: Vec3 | null })[] = [];
+  const out: MapEntry[] = [];
   for (const k of kinds) for (const e of cat(r, k)?.entries ?? []) if (e.area === area) out.push({ ...e, kind: k, pos: coords(e) });
   return out;
 }

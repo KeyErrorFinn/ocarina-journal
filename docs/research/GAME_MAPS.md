@@ -115,12 +115,21 @@ A second Kokiri Forest soil actor at -116, 119, -56 has no flag and no rail, so 
 soil and rides" layer shows these ten spots and, for a picked one, the sampled route (cubic bezier segments between the
 rail points, closed) and its stops (`crates/oj-gamedata/src/beans.rs`). [V] reader and `bean_soil_spots_come_with_their_rides`.
 
-Whether a bean is planted is not shown yet. The ten named flags are `ResetTypeValue` 9 (the persistent ones, such as
-`MagicBean_Talked`, are 8) and read 0 in every save checked, so they are a per-visit copy, not the stored state. The
-stored state is probably one of three bool arrays of ten that appear in the save table (`TotalSize` 10): in every save
-from 19 November on, `1081550449` has all ten bits set and `3964846234` (default true) has none, while in every older
-save the two are the other way round; nothing in between, so no save yet tells a partly planted state apart, and which
-bit belongs to which spot is not known. [U]
+Whether a bean is planted is not shown, because no save holds it that the app can read. [V] checked on 26 November 2026
+against all six slots of one install (they hold the same values here, although one has beans planted):
+
+- The ten `Gimmick_MagicBeanSoil_<Area>` flags are `ResetTypeValue` 9 (the persistent ones, such as `MagicBean_Talked`,
+  are 8) and read 0 in every slot. The soil actor names its flag in `Dynamic.DiveInsectGameData`, so the flag is about
+  releasing a bug into the soil, not about planting. A name that is not a spot, `Gimmick_MagicBeanSoil_ZoraRiver`, exists
+  and reads 1 in every slot.
+- None of the soil actors (`Obj_SmallFarm_A_01` to `_03`) or the plant's leaves (`Obj_Plant_MagicBeanLeaf_*`) has its
+  placement key in the save's list of true keys, while rocks, hiding-hole covers, Skulltulas and rupees do.
+- The save has 71 bool arrays of ten. Two (`1081550449` and `725149537`) have all ten bits set and many have none, and
+  they are the same in every slot, so none of them changes with planting. Twelve more hold eight set bits; those are the
+  same in every slot too.
+
+A planted bean may be kept only while the game runs, or under a flag name nobody has guessed. To find it, save before
+and after planting one bean and compare the two `progress.sav` files. [U]
 
 The Zora's River ride starts at the soil and runs east along the upper bank to stops at 0, 112, -32; 15, 115, -24 and
 75, 116, -18. The hole holding the Business Scrub Seed chest has its entrance at -16, 115, 15, which is not one of

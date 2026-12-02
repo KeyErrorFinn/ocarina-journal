@@ -1,6 +1,7 @@
 /** Spoilers for a map item: what can be said about reaching it from facts in the player's own game files (where it sits,
- *  what a chest holds, what the game calls it), plus any tip someone wrote by hand in data/tips.ts. Nothing here is
+ *  what a chest holds, what the game calls it), plus the tip someone wrote by hand in data/tips.ts, or else the one from the public guides in data/guide.ts. Nothing here is
  *  guessed beyond the plain reading of those facts, and nothing is shown until the player asks for it. */
+import { guideTip } from "./data/guide";
 import { TIPS } from "./data/tips";
 import type { MapKind, RepEntry } from "./report";
 
@@ -62,7 +63,7 @@ const looksLikeCoordinates = (t: string) => /^at -?\d/.test(t) || /^-?\d/.test(t
 
 export function hintsFor(e: RepEntry, kind: MapKind, here: { x: number; z: number } | null, near: Near[]): Hint[] {
   const out: Hint[] = [];
-  const tip = TIPS[e.id];
+  const tip = TIPS[e.id] ?? guideTip(e.id);
   if (typeof tip === "string") out.push({ title: "Tip", text: tip });
   else if (tip) out.push(...tip);
 

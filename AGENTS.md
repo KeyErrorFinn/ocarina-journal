@@ -27,11 +27,13 @@ From [docs/RULES.md](docs/RULES.md):
 
 ```
 app/                  Tauri 2 desktop app: React + TypeScript + Vite
-  src/screens/        One file per screen (Map, Rumor Hunt, Hall of Foes, Today, Journey, Ocarina, Quiz, ...)
+  src/screens/        One file per screen (Map, Rumor Hunt, Hall of Foes, Today, Journey, Ocarina, Quiz, ...);
+                      the Map's parts (world map, area map, sheets, pan and zoom, preferences) are in screens/map/
   src/components/     Shared pieces: chrome.tsx (header, tabs, sheets), art.tsx (markers), icons, medals
   src/data/           Static content (quiz questions, medals, songs), sound playback, rewards
   src/styles.css      All styles, one rule per line
-  src-tauri/          Rust backend: Tauri commands, live state, save log
+  src-tauri/          Rust backend: lib.rs holds the live state and start-up; one module per concern
+                      (settings, game_files, journal_store, save_log, remote, bridge_setup, window, update_check, storage)
 crates/oj-protocol    Bridge request/response types (read-only commands only)
 crates/oj-bridge      Named-pipe client with reconnect
 crates/oj-journal     Turns live samples into a timeline and daily totals
@@ -80,8 +82,9 @@ Tests that read the game skip silently without `OJ_TEST_GAME`; say so if you cou
 
 ## Before you finish
 
-For releases, follow [docs/workflows/release.md](docs/workflows/release.md). Patch release descriptions must include
-all changelogs back through the latest minor release, including that minor release.
+For releases, follow [docs/workflows/release.md](docs/workflows/release.md). Write the GitHub release description in the
+v1.2.0 layout from [docs/workflows/release-description.md](docs/workflows/release-description.md); patch release
+descriptions must include all changelogs back through the latest minor release, including that minor release.
 
 Run the commands above, update the docs a change affects (README, `docs/research/`), and describe in the pull
 request what you tested and with which Longshot version, or that no game was available.
