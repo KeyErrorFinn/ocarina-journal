@@ -11,3 +11,5 @@ to check the result. Read the [project rules](../RULES.md) first.
 | [landmark-kind.md](landmark-kind.md) | Adding a kind of Rumor Hunt landmark |
 | [map-kind.md](map-kind.md) | Adding a kind of collectible to the map |
 | [screen-fix.md](screen-fix.md) | Fixing or polishing a screen |
+| [release.md](release.md) | Publishing a release |
+| [release-description.md](release-description.md) | Writing the GitHub release description |

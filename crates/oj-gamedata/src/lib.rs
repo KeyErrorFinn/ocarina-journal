@@ -229,6 +229,9 @@ fn limit(bags: &Bags, group: &str, gd: &GameData, sav: &Save) -> i64 {
 #[derive(Debug, Clone)]
 enum Kind {
     Flag(Option<u32>),
+    /// One thing the game keeps a flag for in each variant of its place (such as Kakariko Village's two adult maps):
+    /// done once any of them is set.
+    AnyFlag(Vec<u32>),
     Key(i128),
     Count(u32),
     /// A quest's step flag, the values that count as done, and each value with the game's objective for it.
@@ -274,6 +277,10 @@ impl Entry {
         let word = |h: u32| sav.get(h).filter(|_| gd.flags.contains_key(&h));
         match &self.kind {
             Kind::Flag(h) => word((*h)?).map(|w| u32::from(w != 0)),
+            Kind::AnyFlag(hs) => {
+                let words: Vec<u32> = hs.iter().filter_map(|h| word(*h)).collect();
+                (!words.is_empty()).then(|| u32::from(words.iter().any(|w| *w != 0)))
+            }
             Kind::Item { get, .. } => word(*get).map(|w| u32::from(w != 0)),
             Kind::Key(k) => Some(u32::from(u64::try_from(*k).is_ok_and(|k| sav.has_key(k)) || sav.has_key(*k as u64))),
             Kind::Count(h) => word(*h).map(|w| u32::from((w as i32) >= 1)),
@@ -464,13 +471,14 @@ impl Game {
 
     /// Placement provenance, not a guarantee that current quests/equipment allow reaching the item.
     pub fn eras(&self, entry: &Entry) -> Option<Vec<String>> {
-        let key = match entry.kind {
-            Kind::Flag(Some(h)) => format!("f{h}"),
-            Kind::Key(h) => format!("k{h}"),
+        let keys: Vec<String> = match &entry.kind {
+            Kind::Flag(Some(h)) => vec![format!("f{h}")],
+            Kind::AnyFlag(hs) => hs.iter().map(|h| format!("f{h}")).collect(),
+            Kind::Key(h) => vec![format!("k{h}")],
             _ => return None,
         };
-        let eras = self.placement_eras.get(&key)?;
-        (!eras.contains("unknown")).then(|| eras.iter().cloned().collect())
+        let eras: BTreeSet<&String> = keys.iter().filter_map(|k| self.placement_eras.get(k)).flatten().collect();
+        (!eras.is_empty() && !eras.contains(&"unknown".to_string())).then(|| eras.into_iter().cloned().collect())
     }
 }
 
@@ -578,6 +586,16 @@ fn actor_fields(a: &Actor) -> (String, Option<i128>) {
     (where_, a.hash.as_ref().and_then(Val::int))
 }
 
+/// Chests the game places but Link cannot get to (debug flying to one only falls out of bounds), by actor hash. They are
+/// left out of the catalogue so they do not count against completion.
+const UNREACHABLE_CHESTS: &[i128] = &[
+    // Kokiri Forest, the Purple Rupee chest on the cliff at (-132, 124, -16)
+    4349272251343787229,
+    // Gerudo Valley, the Red Rupee chest at (-43, 84, -46) as it is placed in the Child map. It has a flag of its own
+    // in each age's map, and Child Link cannot reach it, so only the Adult one counts.
+    6205043616869463865,
+];
+
 fn record_era(eras: &mut HashMap<String, BTreeSet<String>>, key: String, banc: &str) {
     let age = match banc.split('_').find(|p| matches!(*p, "Child" | "Adult")) {
         Some("Child") => "child",
@@ -654,6 +672,7 @@ fn placed(
             }
             if let (true, Some(h)) = (gy.starts_with("Obj_TBox"), hs) {
                 if !chests.contains_key(&h)
+                    && !UNREACHABLE_CHESTS.contains(&h)
                     && gd.find(&format!("IsTreasureBoxOpen.{}", py_int(a.hash.as_ref()))).is_some()
                 {
                     let room = dyn_.get("DefaultDungeonRoomIndex").and_then(Val::int).map(|r| r as i64);
@@ -817,13 +836,21 @@ fn placed(
     }
 
     // chests
-    let mut by_area: BTreeMap<String, Vec<(i64, String, i128, String)>> = BTreeMap::new();
+    // A chest that a place keeps in two variants (Kakariko Village's `_Adult` and `_Adult_Alternative`, the same chest
+    // at the same spot with a flag of its own in each) is one chest: it is done once either flag is set.
+    let variant_of = |banc: &str| banc.strip_suffix("_Alternative").unwrap_or(banc).to_string();
+    let mut by_area: BTreeMap<String, Vec<(i64, String, String, String, Vec<i128>)>> = BTreeMap::new();
     for (h, (banc, w, drop, room)) in &chests {
-        by_area.entry(area_of(banc)).or_default().push((room.unwrap_or(-1), w.clone(), *h, drop.clone()));
+        let rows = by_area.entry(area_of(banc)).or_default();
+        let (room, base) = (room.unwrap_or(-1), variant_of(banc));
+        match rows.iter_mut().find(|r| (r.0, &r.1, &r.2, &r.3) == (room, w, drop, &base)) {
+            Some(row) => row.4.push(*h),
+            None => rows.push((room, w.clone(), drop.clone(), base, vec![*h])),
+        }
     }
     for (area, mut v) in by_area {
-        v.sort();
-        for (i, (room, w, h, drop)) in v.into_iter().enumerate() {
+        v.sort_by(|a, b| (a.0, &a.1, a.4[0]).cmp(&(b.0, &b.1, b.4[0])));
+        for (i, (room, w, drop, _, hs)) in v.into_iter().enumerate() {
             let content = if drop.is_empty() {
                 "empty".to_string()
             } else {
@@ -831,12 +858,17 @@ fn placed(
                     humanize(drop.strip_prefix("TBox_").or_else(|| drop.strip_prefix("Item_")).unwrap_or(&drop))
                 })
             };
+            let flags: Vec<u32> = hs.iter().filter_map(|h| gd.find(&format!("IsTreasureBoxOpen.{h}"))).collect();
             out.entry("chests").or_default().push(Entry {
                 area: area.clone(),
                 ident: (i + 1).to_string(),
                 label: format!("Chest {} in {} ({content})", i + 1, humanize(&area)),
                 note: Some(format!("room {room} at {w}")),
-                kind: Kind::Flag(gd.find(&format!("IsTreasureBoxOpen.{h}"))),
+                kind: match flags.as_slice() {
+                    [one] => Kind::Flag(Some(*one)),
+                    [] => Kind::Flag(None),
+                    _ => Kind::AnyFlag(flags),
+                },
             });
         }
     }

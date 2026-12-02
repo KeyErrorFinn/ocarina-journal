@@ -31,6 +31,29 @@ fn collectible_eras_come_from_the_players_placements() {
 }
 
 #[test]
+fn chests_the_game_repeats_or_hides_are_counted_once_or_left_out() {
+    let Ok(game) = std::env::var("OJ_TEST_GAME") else { return };
+    let game = oj_gamedata::Game::open(std::path::Path::new(&game)).unwrap();
+    let chests = game.catalogue.iter().find(|c| c.id == "chests").unwrap();
+    let in_area = |area: &str| chests.entries.iter().filter(|e| e.area == area).count();
+    // Six reachable chests; the seventh sits on a cliff that cannot be reached.
+    assert_eq!(in_area("KokiriForest"), 6);
+    assert!(!chests.entries.iter().any(|e| e.area == "KokiriForest" && e.label.contains("Rupee Purple")));
+    // The village's Purple Rupee chest has one flag in each of its two adult maps, but it is one chest.
+    let purple: Vec<_> =
+        chests.entries.iter().filter(|e| e.area == "KakarikoVillage" && e.label.contains("Rupee Purple")).collect();
+    assert_eq!(purple.len(), 1);
+    assert_eq!(in_area("KakarikoVillage"), 2);
+    // Gerudo Valley's Red Rupee chest by the Lens of Truth has a copy in the Child map that Child Link cannot reach.
+    // data/eras.ts relies on the Green Rupee chest beside it being number 3.
+    assert_eq!(in_area("GerudoValley"), 5);
+    let valley: Vec<_> = chests.entries.iter().filter(|e| e.area == "GerudoValley").map(|e| e.ident.as_str()).collect();
+    assert_eq!(valley, ["1", "2", "3", "4", "5"]);
+    let green = chests.entries.iter().find(|e| e.area == "GerudoValley" && e.ident == "3").unwrap();
+    assert!(green.label.contains("Rupee Green"));
+}
+
+#[test]
 fn bean_soil_spots_come_with_their_rides() {
     let Ok(game) = std::env::var("OJ_TEST_GAME") else { return };
     let files = oj_gamedata::files::GameFiles::open(std::path::Path::new(&game)).unwrap();

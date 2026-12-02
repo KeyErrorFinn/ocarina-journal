@@ -6,11 +6,30 @@ const path = require("node:path");
 const vm = require("node:vm");
 const ts = require("../app/node_modules/typescript");
 
+const SRC = path.join(__dirname, "../app/src");
+const isRelative = (id) => id.startsWith(".");
+
+/** Names a module the way the sources do, relative to app/src, so a stub can stand in for it wherever it is imported from. */
+const moduleId = (from, id) =>
+  isRelative(id) ? path.posix.join(path.posix.dirname(from), id) : id;
+
+/** Transpiles one source file and runs it. `imports` are stubs keyed the way `file` imports them; any other relative
+ *  import is loaded from the real sources, so the code under test can be split across files. */
 function load(file, imports, globals) {
-  const source = fs.readFileSync(
-    path.join(__dirname, "../app/src", file),
-    "utf8",
+  const stubs = new Map(
+    Object.entries(imports).map(([id, stub]) => [moduleId(file, id), stub]),
   );
+  return run(file, stubs, globals);
+}
+
+function run(file, stubs, globals) {
+  const candidates = [file, `${file}.ts`, `${file}.tsx`];
+  const found = candidates.find(
+    (c) =>
+      fs.existsSync(path.join(SRC, c)) &&
+      fs.statSync(path.join(SRC, c)).isFile(),
+  );
+  const source = fs.readFileSync(path.join(SRC, found), "utf8");
   const compiled = ts.transpileModule(source, {
     compilerOptions: {
       module: ts.ModuleKind.CommonJS,
@@ -21,11 +40,14 @@ function load(file, imports, globals) {
   const exports = {};
   vm.runInNewContext(compiled, {
     exports,
-    require: (id) =>
-      imports[id] ??
-      (id === "react/jsx-runtime"
+    require: (id) => {
+      const key = moduleId(found, id);
+      if (stubs.has(key)) return stubs.get(key);
+      if (isRelative(id)) return run(key, stubs, globals);
+      return id === "react/jsx-runtime"
         ? require("../app/node_modules/react/jsx-runtime")
-        : undefined),
+        : undefined;
+    },
     ...globals,
   });
   return exports;
@@ -711,6 +733,11 @@ test("MapScreen opens before the catalogue is decoded, and a prepared destinatio
   await worldLoading;
   const world = render();
   assert.match(world, /aria-label="World map era"/);
+  assert.match(
+    world,
+    /Completion \d+%[^<]*\(Child \d+%\)/,
+    "completion covers both ages, with the picked age in brackets",
+  );
   assert.match(world, /aria-pressed="true">Child/);
   assert.match(world, /Child\/Adult progress<br\s*\/>are combined/);
   assert.doesNotMatch(world, /Preparing your maps/);
@@ -892,7 +919,7 @@ test("markers that cover each other are grouped in a row, and zooming in pulls t
   assert.equal(spread.spreadMarkers(spots, 8000, 1, 15).groups[0].n, 2);
 });
 
-test("a hand-confirmed age fills in only where the game gives none, and drives the switch-age reminder", () => {
+test("an age confirmed in play fills in or replaces the game's, and drives the switch-age reminder", () => {
   const report = load("report.ts", {}, {});
   const { withEras } = load(
     "eraOverrides.ts",
@@ -927,8 +954,8 @@ test("a hand-confirmed age fills in only where the game gives none, and drives t
       withEras(file([entry(castle, 0, ["adult"])])).report.categories[0]
         .entries[0].eras,
     ),
-    JSON.stringify(["adult"]),
-    "the game's own age wins",
+    JSON.stringify(["child"]),
+    "an age confirmed in play wins over the game's placement files",
   );
   assert.equal(
     report.otherEraNeeded(filled, "adult"),
@@ -937,14 +964,87 @@ test("a hand-confirmed age fills in only where the game gives none, and drives t
   );
   assert.equal(report.otherEraNeeded(filled, "child"), 0);
   // the child-only one never shows on the Adult map, so "incomplete only" can't bring it back; the unspecified one stays
-  const both = withEras(file([entry(castle, 0), entry("skulltulas/HyruleCastle/1", 0)])).report;
-  const ids = (era) => report.reportForEra(both, era).categories[0].entries.map((e) => e.id).sort().join(",");
+  const both = withEras(
+    file([entry(castle, 0), entry("skulltulas/HyruleCastle/1", 0)]),
+  ).report;
+  const ids = (era) =>
+    report
+      .reportForEra(both, era)
+      .categories[0].entries.map((e) => e.id)
+      .sort()
+      .join(",");
   assert.equal(ids("adult"), "skulltulas/HyruleCastle/1");
-  assert.equal(ids("child"), ["skulltulas/HyruleCastle/1", castle].sort().join(","));
+  assert.equal(
+    ids("child"),
+    ["skulltulas/HyruleCastle/1", castle].sort().join(","),
+  );
   const done = withEras(file([entry(castle, 1)])).report.categories[0].entries;
   assert.equal(
     report.otherEraNeeded(done, "adult"),
     0,
     "nothing to ask once it is collected",
   );
+});
+
+test("collectibles without a hand-written tip get the guides' spoiler, naming its source", () => {
+  const hints = load("hints.ts", {}, {});
+  const say = (id, kind) =>
+    hints
+      .hintsFor(
+        { id, label: "x", area: "A", have: 0, of: 1, note: null },
+        kind,
+        null,
+        [],
+      )
+      .map((h) => `${h.title}: ${h.text}`)
+      .join("\n");
+  // a heart piece the files name as a minigame
+  assert.match(
+    say("heart-pieces/Market/3", "heart-pieces"),
+    /white dog[\s\S]*Source: KeenGamer/,
+  );
+  // a Skulltula the files mark as soft soil
+  assert.match(
+    say("skulltulas/Graveyard/1", "skulltulas"),
+    /soft soil[\s\S]*Source: RPGSite/,
+  );
+  // Death Mountain's Skulltulas are listed together, since the files do not say which is which
+  assert.match(
+    say("skulltulas/GoronCity/1", "skulltulas"),
+    /don't say which[\s\S]*Megaton Hammer/,
+  );
+  assert.match(
+    say("heart-containers/WaterTemple/8", "heart-containers"),
+    /Morpha/,
+  );
+  // an item with no entry in the guides still has no invented tip
+  assert.doesNotMatch(say("chests/KokiriForest/1", "chests"), /Source/);
+  // hand-written tips come first
+  const tips = load("data/tips.ts", {}, {});
+  const withTips = load("hints.ts", { "./data/tips": tips }, {});
+  const castle = withTips
+    .hintsFor(
+      {
+        id: "skulltulas/HyruleCastle/2",
+        label: "x",
+        area: "HyruleCastle",
+        have: 0,
+        of: 1,
+        note: null,
+      },
+      "skulltulas",
+      null,
+      [],
+    )
+    .map((h) => h.title);
+  assert.equal(JSON.stringify(castle), JSON.stringify(["Child Link only"]));
+});
+
+test("percentages round down, so only a complete area shows 100%", () => {
+  const { pct } = load("report.ts", {}, {});
+  assert.equal(pct(290, 291), 99);
+  assert.equal(pct(7, 8), 87);
+  assert.equal(pct(324, 326), 99);
+  assert.equal(pct(8, 8), 100);
+  assert.equal(pct(0, 0), 0);
 });

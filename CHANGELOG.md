@@ -4,6 +4,32 @@ Notable changes, newest first. The format follows [Keep a Changelog](https://kee
 versions follow [Semantic Versioning](https://semver.org/). Add a line under **Unreleased** in any pull request
 that changes what players see.
 
+## Unreleased
+
+## 1.4.1 - 2026-12-02
+
+- **Percentages round down.** A completion of 99.9% now reads 99%, so 100% appears only when every item is done.
+- **Completion shows both ages.** The completion button on the world map reads "Completion 87% (Child 92%)": every
+  item counted once, with the age picked on the map in brackets. An area's button reads "Area Completion 87% (Child
+  92%)", and its sheet shows both numbers. The Completion Progress sheet lists each area's Child and Adult
+  percentages next to its overall one.
+- **Kokiri Forest's cliff chest is gone.** The Purple Rupee chest on the cliff at the west edge cannot be reached (flying
+  to it with debug tools only falls out of bounds), so it no longer counts against completion.
+- **Gerudo Valley's two Child chests are gone.** The Red Rupee chest by the Lens of Truth has a separate flag in each
+  age's map, and opening it as Adult Link never ticked the Child copy, which Child Link cannot reach. Only the Adult one
+  counts now, and the Green Rupee chest beside it is marked Adult only. The valley's chests are renumbered 1 to 5.
+- **Ages confirmed in play now win over the game's placement files.**
+- **Kakariko Village's Purple Rupee chest counts once.** The game keeps two flags for it, one in each of the village's two
+  adult maps, so the app listed it twice and opening it ticked only one. It is now one chest, done when either flag is
+  set.
+- **Spoilers for the Heart Pieces, Gold Skulltulas and heart containers**, from two public guides to the remake
+  (RPGSite's Gold Skulltula guide and KeenGamer's Heart Piece guide), put in our own words with the source named on
+  each. 26 Heart Pieces and 13 Gold Skulltulas are tied to one item exactly (by what the game's files say about it: a
+  minigame, a soft-soil spot, an age), two more Heart Pieces keep their earlier hand-written tips, and the rest list
+  the few candidates the guide gives for that area. Where the files can't tell entries apart, the spoiler lists every
+  Gold Skulltula the guide gives for the area instead of guessing. Each heart container names the boss
+  that leaves it. Chests have no guide spoiler yet.
+
 ## 1.4.0 - 2026-11-26
 
 - **Child and Adult on the map.** The world map has a Child/Adult switch that filters collectible counts and opens area

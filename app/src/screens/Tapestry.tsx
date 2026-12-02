@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { Header } from "../components/chrome";
 import { cat, type RepEntry, type Report } from "../report";
 import { useMapImage } from "../maps";
-import { PanZoom } from "./MapScreen";
+import { PanZoom } from "./map/PanZoom";
 import frame from "../assets/bg/tapestry_frame.webp";
 
 /** The hanging frame drawn for this app (1152×2304) and the hole the cloth fills, as fractions of it. */
