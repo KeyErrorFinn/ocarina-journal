@@ -5,6 +5,7 @@ use tauri::AppHandle;
 /// Keeps the window above other windows (or stops doing so). The window is the app's own; nothing else is touched.
 #[tauri::command]
 pub(crate) fn set_pinned(window: tauri::WebviewWindow, on: bool) -> Result<(), String> {
+    crate::controller::note_pinned(on);
     window.set_always_on_top(on).map_err(|e| e.to_string())
 }
 

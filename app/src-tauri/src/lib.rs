@@ -1,7 +1,7 @@
 use std::sync::{atomic::Ordering, Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use game_files::{Maps, ReportCache, Reports};
+use game_files::{find_game_dir, Maps, ReportCache, Reports};
 use journal_store::{archive, day_start_ms, load_history, load_journal, save_journal, DaySummary};
 use oj_bridge::{spawn, BridgeEvent, Config, LocalConnector};
 use oj_journal::{Journal, Snapshot};
@@ -10,13 +10,16 @@ use oj_savefile::SlotSummary;
 use remote::{remote_view, running_remote, start_remote, RemoteInfo, RemoteSlot};
 use save_log::SaveEvent;
 use serde::Serialize;
-use settings::{auto_update_check, remote_choice, save_dir, save_dir_is_chosen};
+use settings::{auto_update_check, game_dir_is_chosen, remote_choice, save_dir, save_dir_is_chosen};
 use storage::load_json;
 use sysinfo::{ProcessesToUpdate, System};
 use tauri::{AppHandle, Emitter, Manager, State};
 use update_check::run_update_check;
 
 mod bridge_setup;
+mod controller;
+mod discover;
+mod game_dir;
 mod game_files;
 mod journal_store;
 mod platform;
@@ -24,6 +27,7 @@ mod remote;
 mod save_log;
 mod settings;
 mod storage;
+mod switch_pad;
 mod ui_state;
 mod update;
 mod update_check;
@@ -69,8 +73,11 @@ pub(crate) struct LiveState {
     update_check_auto: bool,
     /// What the last update check found (not kept between runs).
     update: Option<update::UpdateInfo>,
-    /// The game folder, from the running process or the default install location.
+    /// The running game's folder, when it is running.
     game_dir: Option<String>,
+    /// The game folder in use, and whether the player chose it.
+    game_folder: Option<String>,
+    game_folder_chosen: bool,
     /// Earlier days, newest first (kept on disk).
     history: Vec<DaySummary>,
     /// What each game save changed, newest first (kept on disk). Works without the bridge.
@@ -147,6 +154,7 @@ pub fn run() {
             bridge_setup::launch_game,
             settings::set_save_dir,
             settings::pick_folder,
+            settings::set_game_dir,
             update_check::check_for_update,
             update_check::set_auto_update_check,
             update_check::open_release_page,
@@ -157,7 +165,10 @@ pub fn run() {
             window::set_pinned,
             window::set_frame,
             window::drag_window,
-            window::quit_app
+            window::quit_app,
+            controller::set_controller,
+            controller::record_combo,
+            controller::controller_status
         ])
         .setup(|app| {
             let shared = app.state::<Shared>().0.clone();
@@ -178,6 +189,8 @@ pub fn run() {
                     let _ = start_remote(&handle, true, remote_lan).await;
                 });
             }
+
+            controller::watch(app.handle().clone());
 
             // Bridge client: live samples feed the journal.
             {
@@ -261,19 +274,31 @@ pub fn run() {
                                 // detected for this round; the saves are still reported.
                                 let Ok(mut sys) = System::new() else { return (false, saves, None) };
                                 sys.refresh_processes(ProcessesToUpdate::All, true);
-                                let exe = sys
+                                let found: Vec<_> = sys
                                     .processes()
                                     .values()
-                                    .find(|p| platform::is_game_process(&p.name().to_string_lossy()))
-                                    .map(|p| p.exe().map(|e| e.to_path_buf()));
-                                let running = exe.is_some();
-                                // Packaged games live in <game folder>/bin on both supported platforms.
-                                let game_dir =
-                                    exe.flatten().and_then(|e| e.parent()?.parent().map(|p| p.display().to_string()));
+                                    .filter(|p| platform::is_game_process(&p.name().to_string_lossy()))
+                                    .map(|p| p.exe().map(|e| e.to_path_buf()))
+                                    .collect();
+                                let running = !found.is_empty();
+                                let game_dir = found
+                                    .iter()
+                                    .flatten()
+                                    .find_map(|exe| game_dir::beside(exe))
+                                    // (else a builder's program, which leads to its version's builds)
+                                    .or_else(|| found.iter().flatten().find_map(|exe| game_dir::of_process(exe)))
+                                    .map(|p| p.display().to_string());
                                 (running, saves, game_dir)
                             }
                         })
                         .await;
+                        let in_use = tauri::async_runtime::spawn_blocking({
+                            let known = running.as_ref().ok().and_then(|r| r.2.clone()).or(game_dir);
+                            move || find_game_dir(known.as_deref()).map(|p| p.display().to_string())
+                        })
+                        .await
+                        .ok()
+                        .flatten();
                         if let Ok((running, saves, game_dir)) = running {
                             let snap = {
                                 let shared = handle.state::<Shared>();
@@ -283,6 +308,8 @@ pub fn run() {
                                 if game_dir.is_some() {
                                     s.game_dir = game_dir;
                                 }
+                                s.game_folder = in_use;
+                                s.game_folder_chosen = game_dir_is_chosen();
                                 s.save_dir = save_dir.as_ref().map(|p| p.display().to_string());
                                 s.save_dir_chosen = save_dir_is_chosen();
                                 s.update_mode();

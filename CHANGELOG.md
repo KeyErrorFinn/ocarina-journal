@@ -6,6 +6,35 @@ that changes what players see.
 
 ## Unreleased
 
+## 1.5.0 - 2026-12-02
+
+- **Controller support (Windows: Xbox-style controllers and the Switch Pro Controller).** Off until you switch it on in
+  Settings. The app only reads the controller, so the game still receives what you press.
+  - **Open and close from the game** with X and a left stick click, or buttons you record yourself. Pressing it again
+    can hide the app, or leave it on screen over the game while your controller goes back to playing.
+  - **Move around the app:** the D-pad or left stick jumps between buttons, A selects, B closes a card or goes back,
+    LB and RB switch tabs or ages. Gold corners mark where you are, and a strip along the bottom says what each button
+    does there.
+  - **Maps:** the left stick is a pointer that reaches every marker, the right stick moves the map and the triggers
+    zoom.
+  - **Pick your controller** in Settings, from the ones found, and check each button with a live test.
+- **Installs kept in the launcher's own folder are found,** where `versions` and `profiles` sit directly in
+  `LongshotLauncher`.
+- **Newer Longshot builds are found and read.** Nightly builds and the new launcher no longer unpack the game's files
+  into a `romfs` folder; the app now reads them in place from your own `.nup`, using the index Longshot writes, and
+  looks in the new launcher's folders and profiles. A running game is found whether its program is in `bin` or not.
+- **Moved or renamed folders are searched for.** If Longshot changes where it keeps games or saves, the app looks
+  for what is in them, in its folders and any its launcher writes down. Of several installs it uses the one played
+  last.
+- **The right save slot with the new launcher.** The app read the game's working copy of the saves, which is rewritten
+  at every start, so any slot could look newest. It now reads the saves themselves.
+- **Game folder setting.** Settings can now point the app at your game, for a portable launcher or an unusual place.
+- **Clearer folder settings.** The game and save folder settings draw what the right folder looks like and which one to
+  pick, and confirm what was found in the one in use.
+- **Bridge set-up for newer builds** writes `longshot_env.txt` where they read it, in your launcher profile so it
+  stays through Longshot updates.
+- **Switching ages no longer moves the map** in the area Link is standing in.
+
 ## 1.4.2 - 2026-12-02
 
 - **Nine items have the right age.** The game places them in both ages' maps, so the app listed them for both. Now

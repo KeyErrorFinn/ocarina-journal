@@ -1074,3 +1074,34 @@ test("a collectible just off a place's painted edge belongs to that place, and o
   assert.equal(placeAt(idx, "HyruleField", 30, 0), "HyruleField");
   assert.equal(placeAt(idx, "KakarikoVillage", 0, 0), "KakarikoVillage");
 });
+
+test("a controller's buttons are named as they are printed on it", () => {
+  const { comboName, defaultCombo } = load(
+    "controller.ts",
+    { react: {}, "./ipc": {}, "./store": {} },
+    {},
+  );
+  assert.equal(comboName(0x00a0, "xbox"), "View + right stick click");
+  assert.equal(comboName(defaultCombo("nintendo"), "nintendo"), "X + left stick click");
+  assert.equal(comboName(defaultCombo("xbox"), "xbox"), "X + left stick click");
+  assert.equal(comboName(0x00a0, "nintendo"), "Minus + right stick click");
+  assert.equal(comboName(0x2000, "nintendo"), "A");
+  assert.equal(comboName(0x30000, "nintendo"), "ZL + ZR");
+});
+
+test("a controller moves to the button that lies best that way, and stays put when none does", () => {
+  const { nearest } = load(
+    "padNav.ts",
+    { react: {}, "./ipc": {}, "./store": {} },
+    {},
+  );
+  const box = (x, y) => ({ left: x, top: y, right: x + 10, bottom: y + 10 });
+  const others = [box(100, 0), box(40, 30), box(0, 100)];
+  assert.equal(nearest(box(0, 0), others, "right"), 0);
+  assert.equal(nearest(box(0, 0), others, "down"), 2);
+  assert.equal(nearest(box(0, 0), others, "left"), -1);
+  // A wide button underneath beats a narrow one further down that happens to line up better.
+  const wide = { left: 0, top: 100, right: 400, bottom: 130 };
+  const lined = box(380, 250);
+  assert.equal(nearest(box(380, 0), [lined, wide], "down"), 1);
+});

@@ -136,6 +136,8 @@ export interface LiveState {
   update_check_auto: boolean;
   update: UpdateInfo | null;
   game_dir: string | null;
+  game_folder: string | null;
+  game_folder_chosen: boolean;
   history: DaySummary[];
   save_log: SaveEvent[];
   remote: RemoteInfo;
@@ -172,6 +174,8 @@ export const EMPTY: LiveState = {
   update_check_auto: false,
   update: null,
   game_dir: null,
+  game_folder: null,
+  game_folder_chosen: false,
   history: [],
   save_log: [],
   remote: { enabled: false, lan: false, url: null, link: null, code: null, pin_ends_ms: null, screens: [], error: null },

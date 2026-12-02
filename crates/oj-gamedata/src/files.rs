@@ -3,8 +3,9 @@
 
 use std::collections::HashMap;
 use std::io::Read;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
+use crate::romfs::Source;
 use crate::Error;
 
 /// A BYML value. Integers keep their stored width because the game's hashes are compared as written.
@@ -326,27 +327,21 @@ pub fn msbt(d: &[u8]) -> HashMap<String, String> {
 }
 
 // ------------------------------------------------------------------------------------------------------ game folder
-/// The player's own game files: `<game>/romfs/...`, or the RomFS folder itself.
+/// The player's own game files: an unpacked RomFS, or a game folder that reads them from the `.nup` (see `romfs`).
 pub struct GameFiles {
-    pub root: PathBuf,
+    source: Source,
     dicts: HashMap<u32, Vec<u8>>,
 }
 
 impl GameFiles {
     pub fn open(path: &Path) -> Result<Self, Error> {
-        for root in [path.join("romfs"), path.to_path_buf()] {
-            if root.join("GameData").is_dir() {
-                let mut g = GameFiles { root, dicts: HashMap::new() };
-                g.load_dicts()?;
-                return Ok(g);
-            }
-        }
-        Err(Error::Game(format!("{} holds no game files (no GameData folder)", path.display())))
+        let mut g = GameFiles { source: Source::open(path)?, dicts: HashMap::new() };
+        g.load_dicts()?;
+        Ok(g)
     }
 
     fn load_dicts(&mut self) -> Result<(), Error> {
-        let p = self.root.join("Pack").join("ZsDic.pack.zs");
-        if let Ok(raw) = std::fs::read(&p) {
+        if let Ok(raw) = self.source.raw("Pack/ZsDic.pack.zs") {
             for (_, blob) in sarc(&zs_decompress(&raw, &HashMap::new())?)? {
                 if blob.get(..4) == Some(&[0x37, 0xA4, 0x30, 0xEC]) {
                     self.dicts.insert(rd_u32(&blob, 4, true)?, blob);
@@ -356,16 +351,12 @@ impl GameFiles {
         Ok(())
     }
 
-    fn path(&self, rel: &str) -> PathBuf {
-        rel.split('/').fold(self.root.clone(), |p, s| p.join(s))
-    }
-
     pub fn exists(&self, rel: &str) -> bool {
-        self.path(rel).is_file()
+        self.source.exists(rel)
     }
 
     pub fn raw(&self, rel: &str) -> Result<Vec<u8>, Error> {
-        std::fs::read(self.path(rel)).map_err(|e| Error::Game(format!("cannot read game file {rel}: {e}")))
+        self.source.raw(rel)
     }
 
     pub fn load(&self, rel: &str) -> Result<Vec<u8>, Error> {
@@ -386,14 +377,7 @@ impl GameFiles {
     }
 
     pub fn list(&self, folder: &str) -> Vec<String> {
-        let mut v: Vec<String> = std::fs::read_dir(self.path(folder))
-            .into_iter()
-            .flatten()
-            .flatten()
-            .map(|e| e.file_name().to_string_lossy().into_owned())
-            .collect();
-        v.sort();
-        v
+        self.source.list(folder)
     }
 
     /// The last file in a folder named `<prefix><digits><suffix>` (the game's versioned names), as its RomFS path.

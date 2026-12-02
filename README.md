@@ -21,7 +21,7 @@ it can show the same journal on your phone, tablet or a second monitor (see [Sec
 > Ocarina Journal contains no game files, keys, Nintendo assets or Nintendo source code. All artwork in the
 > app is original. "Zelda", "Ocarina of Time" and related names belong to Nintendo.
 
-**Status: 1.4.2.** The Windows app (first released as 1.0.0) runs and reads real saves. The Linux build is new in
+**Status: 1.5.0.** The Windows app (first released as 1.0.0) runs and reads real saves. The Linux build is new in
 1.1.0: CI builds it and starts it in a virtual display, but it hasn't yet been run against a live Linux Longshot
 game, so treat Linux as an early release (see [`docs/research/LINUX.md`](docs/research/LINUX.md)). Expect rough
 edges, and see [Known gaps](#known-gaps) for what is still unverified.
@@ -87,12 +87,19 @@ uploaded anywhere.
 The cog on the Home screen opens a Settings page with a card for each of these:
 
 - **Status**: whether the bridge is connected, the game and app versions, and the game and save folders in use.
+- **Game folder**: the app looks for the game in Longshot's usual places, including the newer launcher's. For a
+  portable launcher or an unusual place, choose your Longshot folder (or one above it) here. Newer builds read the
+  game's files from your own `.nup`, and so does the app, read-only.
 - **Save folder**: if the app picks the wrong saves (or none), choose the folder that holds your `slot_00`,
   `slot_01`, ... folders with the Browse button, or paste it. The choice is remembered and the folder is only read. The
   automatic search also looks in Longshot's launcher data folder and uses whichever saves changed most recently.
 - **Second screen**: show the journal on a phone, tablet or another monitor (below).
 - **Updates**: "Check for updates", and a switch for the check that runs when the app starts (on by default). A newer
   release only brings up a question; "yes" opens its GitHub page. Nothing is downloaded or installed for you.
+- **Controller** (Windows; Xbox-style controllers and the Switch Pro Controller; off until switched on): X and a left
+  stick click, or buttons you record, bring the app up over the game and hide it again (or leave it on screen while you
+  play). The D-pad moves between buttons, the left stick is a pointer on maps, and you can pick which controller to use.
+  The app only reads the controller, so the game still receives what you press.
 - **Window**: always on top, see-through with a slider, and hiding the title bar. While the second screen is on, the
   window's name shows how many devices have the page open.
 - **About**.
@@ -197,7 +204,7 @@ still unverified are in [`docs/research/LINUX.md`](docs/research/LINUX.md)):
 | What | Where |
 |---|---|
 | The game | `~/Games/Longshot`, directly or inside a channel folder such as `stable/` (or the folder of a running `longshot`; `OJ_GAME` overrides) |
-| Your saves | `~/.local/share/longshot`, from `save` or `save-work`, whichever changed last (`OJ_SAVE_DIR` selects one user folder) |
+| Your saves | `~/.local/share/longshot`, including each launcher profile's saves; of several, the ones played last (`OJ_SAVE_DIR` selects one user folder) |
 | This app's own data (journal, save log) | `~/.local/share/ocarina-journal` (private, mode 0700) |
 
 For live mode, use **Start game** on the Home screen: it starts `bin/longshot` with the bridge on at a private Unix

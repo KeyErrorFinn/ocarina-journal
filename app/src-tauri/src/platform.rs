@@ -27,8 +27,15 @@ pub fn data_dir() -> Option<PathBuf> {
     Some(dir)
 }
 
+/// The game's program: in `bin` in older builds, in the game folder itself in the newest.
 pub fn game_binary(dir: &Path) -> PathBuf {
-    dir.join("bin").join(if cfg!(windows) { "longshot.exe" } else { "longshot" })
+    let name = if cfg!(windows) { "longshot.exe" } else { "longshot" };
+    let packaged = dir.join("bin").join(name);
+    if !packaged.is_file() && dir.join(name).is_file() {
+        dir.join(name)
+    } else {
+        packaged
+    }
 }
 
 pub fn is_game_process(name: &str) -> bool {

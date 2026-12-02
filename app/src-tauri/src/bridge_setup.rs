@@ -16,10 +16,25 @@ pub(crate) struct BridgePreview {
     pub(crate) after: String,
 }
 
+/// The file Longshot reads its switches from: the profile's own when it has one, else the build's, which the newest
+/// layout keeps in `config` [V: Longshot's `host/hos_main.c` at commit 77ab34b1]. Where neither exists yet, the
+/// profile's is made: it stays when the launcher updates or changes the version.
+fn switches_file(game: &std::path::Path, saves: Option<&std::path::Path>) -> std::path::PathBuf {
+    const NAME: &str = "longshot_env.txt";
+    if !game.join("data").join("image.bin").is_file() {
+        return game.join(NAME);
+    }
+    let build = game.join("config").join(NAME);
+    match saves.and_then(oj_savefile::profile_of).map(|p| p.join(NAME)) {
+        Some(own) if own.is_file() || !build.is_file() => own,
+        _ => build,
+    }
+}
+
 pub(crate) fn env_file(state: &Shared) -> Result<std::path::PathBuf, String> {
     let dir = state.0.lock().unwrap().game_dir.clone();
-    let dir = find_game_dir(dir.as_deref()).ok_or("The game folder was not found.")?;
-    Ok(dir.join("longshot_env.txt"))
+    let game = find_game_dir(dir.as_deref()).ok_or("The game folder was not found.")?;
+    Ok(switches_file(&game, save_dir(dir.as_deref()).as_deref()))
 }
 
 /// What turning the bridge on would change in `longshot_env.txt`. Changes nothing.
@@ -58,6 +73,9 @@ pub(crate) fn apply_enable_bridge(state: State<'_, Shared>, confirm: bool) -> Re
         let backup = path.with_file_name(format!("longshot_env.txt.oj-backup-{stamp}"));
         std::fs::copy(&path, &backup).map_err(|e| format!("could not back up the file: {e}"))?;
     }
+    if let Some(folder) = path.parent() {
+        std::fs::create_dir_all(folder).map_err(|e| format!("could not make {}: {e}", folder.display()))?;
+    }
     std::fs::write(&path, preview.after).map_err(|e| format!("could not write {}: {e}", path.display()))?;
     let note = if preview.exists { "The old file was backed up beside it." } else { "The file did not exist before." };
     Ok(format!("Done. Restart Longshot to use the bridge. {note}"))
@@ -93,7 +111,13 @@ pub(crate) fn launch_game(state: State<'_, Shared>, confirm: bool) -> Result<Str
     // Without --user a directly started game makes a new empty save folder inside the game folder.
     // A save folder the player chose outside the usual layout can't be passed on, and starting the game on other
     // saves than the ones shown would mislead; so say so and let them start Longshot themselves.
-    let user = match save_dir(known.as_deref()) {
+    let saves = save_dir(known.as_deref());
+    // A launcher profile is named the way Longshot takes one; `--user` would not reach its saves.
+    if let Some(profile) = saves.as_deref().and_then(oj_savefile::profile_of) {
+        cmd.env("LONGSHOT_PROFILE", profile).spawn().map_err(|e| e.to_string())?;
+        return Ok("Longshot is starting with the bridge on.".into());
+    }
+    let user = match saves {
         Some(d) => Some(oj_savefile::data_dir_of(&d).ok_or(
             "Your chosen save folder isn't inside a Longshot data folder, so the app can't start the game on it. Start Longshot yourself.",
         )?),
@@ -104,4 +128,31 @@ pub(crate) fn launch_game(state: State<'_, Shared>, confirm: bool) -> Result<Str
     }
     cmd.spawn().map_err(|e| e.to_string())?;
     Ok("Longshot is starting with the bridge on.".into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn switches_go_where_the_build_and_its_profile_read_them() {
+        let root = std::env::temp_dir().join(format!("oj-switches-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let (old, new, profile) = (root.join("old"), root.join("new"), root.join("profile"));
+        let user = profile.join("saves").join("save").join("user0");
+        for d in [&old, &new.join("data"), &user] {
+            std::fs::create_dir_all(d).unwrap();
+        }
+        std::fs::write(new.join("data").join("image.bin"), b"x").unwrap();
+        std::fs::write(profile.join("profile.json"), b"{}").unwrap();
+        assert_eq!(switches_file(&old, None), old.join("longshot_env.txt"));
+        assert_eq!(switches_file(&new, None), new.join("config").join("longshot_env.txt"));
+        assert_eq!(switches_file(&new, Some(&user)), profile.join("longshot_env.txt"));
+        std::fs::create_dir_all(new.join("config")).unwrap();
+        std::fs::write(new.join("config").join("longshot_env.txt"), b"").unwrap();
+        assert_eq!(switches_file(&new, Some(&user)), new.join("config").join("longshot_env.txt"));
+        std::fs::write(profile.join("longshot_env.txt"), b"").unwrap();
+        assert_eq!(switches_file(&new, Some(&user)), profile.join("longshot_env.txt"));
+        std::fs::remove_dir_all(root).unwrap();
+    }
 }
