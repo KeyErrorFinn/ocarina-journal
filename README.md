@@ -345,8 +345,8 @@ contributions too; if you helped without a commit, open an issue or discussion a
 </p>
 
 This repository draws these charts itself ([the workflow](.github/workflows/charts.yml)): a new star or release
-redraws them, and downloads are read every hour. Downloads count installers and packages only, and their history
-starts when the chart did, because GitHub keeps none.
+redraws them, and downloads are read every hour. Downloads count installers and packages only. GitHub keeps no
+history of them, so before 2 December 2026 that line only joins the few totals noted at the time.
 
 ## Legal
 
