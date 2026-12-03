@@ -35,6 +35,15 @@ found the build and the profile's saves with nothing set.
   (`builder/crates/game-files/src/romfs.rs`; the app's reader is `crates/oj-gamedata/src/romfs.rs`).
 - A profile (`<data>\profiles\<id>\`) has `profile.json` (among others `version`, the version's folder name,
   `start_slot` and `last_played`), `settings.ini` and `saves\`. A game is started on one with `LONGSHOT_PROFILE`.
+- Starting `longshot.exe` by itself is no longer how to play a profile. **[V]** `host/hos_main.c`: at `77ab34b1` it
+  hands over to the version's builder as `play --`, without the profile named in `LONGSHOT_PROFILE` (seen on the
+  install: it played the Default profile); at `0b3710dc` it refuses with a message. So the app runs `Longshot.exe play
+  --profile <folder>`, which passes `HOS_CONTROL` on and serves the bridge itself (`build-core/src/control.rs`).
+- **Mods.** On `nightly-1000-77ab34b1` the game takes mods from `mods\` beside itself or from `HOS_MODS`
+  (`game/mods.c` at `77ab34b1`), and the launcher sets `HOS_MODS=<profile>\mods` on Play (LongshotLauncher
+  `src/game/process.rs` at `5a1b213`); the builder alone does not. **[V]** on the install with a one-file test mod in a
+  scratch profile: loaded with `HOS_MODS`, not without. **[U]** newer source keeps mods in `profile.json` and needs no
+  switch; no release of it has been run.
 - **Saves are `saves\save\<user id>\`.** `saves\save-work\<user id>\` is the game's working copy, written again from
   `save` when the game starts and committed back when it saves (`host/nn_fs.c`; seen on the install: every slot of the
   copy dated to the start, with the same bytes as in `save`). The same pair exists under older data folders. So the

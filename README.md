@@ -21,7 +21,7 @@ it can show the same journal on your phone, tablet or a second monitor (see [Sec
 > Ocarina Journal contains no game files, keys, Nintendo assets or Nintendo source code. All artwork in the
 > app is original. "Zelda", "Ocarina of Time" and related names belong to Nintendo.
 
-**Status: 1.5.0.** The Windows app (first released as 1.0.0) runs and reads real saves. The Linux build is new in
+**Status: 1.5.1.** The Windows app (first released as 1.0.0) runs and reads real saves. The Linux build is new in
 1.1.0: CI builds it and starts it in a virtual display, but it hasn't yet been run against a live Linux Longshot
 game, so treat Linux as an early release (see [`docs/research/LINUX.md`](docs/research/LINUX.md)). Expect rough
 edges, and see [Known gaps](#known-gaps) for what is still unverified.
@@ -284,8 +284,9 @@ Honesty about what hasn't been confirmed is part of this project. Open items:
   against the game (see `docs/research/GAME_MAPS.md`).
 - **Daily stat counters** (grass cut, jumps, and similar): no matching save flags were found, so Today's
   Journal doesn't show them.
-- **Launcher behaviour**: starting Longshot's binary directly needs `--user <your Longshot data folder>` to use your
-  real saves. Whether the official Launcher does the same hasn't been confirmed.
+- **Starting the game from the journal**: on a newer launcher's profile it goes through the version's `Longshot.exe`
+  with the profile's mods; on older installs the game is started directly with `--user <your Longshot data folder>`.
+  Launcher settings that aren't kept with the profile (such as Gamescope on Linux) aren't applied.
 - **Linux**: the Linux app has been built and started in a virtual display by CI, and its bridge client is tested
   against a real Unix socket, but it hasn't been run against a live Linux Longshot game. Wayland behaviour and
   distributions other than Ubuntu are untested. Whether Longshot reads an environment file on Linux (so the app
