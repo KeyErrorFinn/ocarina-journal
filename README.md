@@ -26,6 +26,15 @@ it can show the same journal on your phone, tablet or a second monitor (see [Sec
 game, so treat Linux as an early release (see [`docs/research/LINUX.md`](docs/research/LINUX.md)). Expect rough
 edges, and see [Known gaps](#known-gaps) for what is still unverified.
 
+## See it in action
+
+A 90-second tour of version 1.5.0 on Windows, with no sound: the maps and a village, My Journey, Hall of Foes, the
+ocarina and moving around with a controller. The controller part is driven by a script, which sends the app the same
+messages a controller does. The maps, icons and names on screen are read at runtime from the recorder's own copy of
+the game and belong to Nintendo. It contains late-game spoilers.
+
+https://github.com/user-attachments/assets/26672600-c620-4e00-8e99-cc7ae7532f09
+
 ## Screenshots
 
 These are captures of the app's frontend in a browser, without native window chrome. Home and Ocarina show
