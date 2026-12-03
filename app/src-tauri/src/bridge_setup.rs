@@ -1,8 +1,8 @@
 //! Actions the player agreed to: turning the bridge on and launching the game.
 
 use crate::game_files::find_game_dir;
-use crate::platform;
 use crate::settings::save_dir;
+use crate::{discover, platform};
 use crate::{pipe_name, Shared};
 use serde::Serialize;
 use tauri::State;
@@ -29,6 +29,41 @@ fn switches_file(game: &std::path::Path, saves: Option<&std::path::Path>) -> std
         Some(own) if own.is_file() || !build.is_file() => own,
         _ => build,
     }
+}
+
+/// The program that plays a build: the `Longshot` in the version folder above `builds/<name>`, when the build's record
+/// says it takes a profile. A newer game started by itself hands over to it without the profile asked for, and the
+/// newest refuses to start at all [V: Longshot's `host/hos_main.c` at commits 77ab34b1 and 0b3710dc].
+fn builder_of(game: &std::path::Path) -> Option<std::path::PathBuf> {
+    let builds = game.parent().filter(|p| p.file_name().is_some_and(|n| n == "builds"))?;
+    let builder = builds.parent()?.join(if cfg!(windows) { "Longshot.exe" } else { "Longshot" });
+    let record: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(game.join("longshot_build.json")).ok()?).ok()?;
+    let profiles = record["features"].as_array()?.iter().any(|f| f == "profile");
+    (profiles && builder.is_file()).then_some(builder)
+}
+
+/// How to start the game at `exe` on a launcher profile, as the launcher's Play does: through the version's builder
+/// where there is one (which may update the build first), the game itself otherwise; and told where the profile's mods
+/// are, which neither works out for itself on a nightly [V: LongshotLauncher's `src/game/process.rs` at 5a1b213, and
+/// a nightly's log with and without it].
+fn on_profile(game: &std::path::Path, exe: &std::path::Path, profile: &std::path::Path) -> std::process::Command {
+    let profile = discover::plain(profile.to_path_buf());
+    let mut cmd = match builder_of(game) {
+        Some(builder) => {
+            let mut cmd = std::process::Command::new(&builder);
+            cmd.current_dir(builder.parent().unwrap_or(game)).args(["play", "--profile"]).arg(&profile);
+            cmd
+        }
+        // A launcher profile is named the way Longshot takes one; `--user` would not reach its saves.
+        None => {
+            let mut cmd = std::process::Command::new(exe);
+            cmd.current_dir(game).env("LONGSHOT_PROFILE", &profile);
+            cmd
+        }
+    };
+    cmd.env("HOS_MODS", profile.join("mods"));
+    cmd
 }
 
 pub(crate) fn env_file(state: &Shared) -> Result<std::path::PathBuf, String> {
@@ -106,17 +141,16 @@ pub(crate) fn launch_game(state: State<'_, Shared>, confirm: bool) -> Result<Str
             );
         }
     }
-    let mut cmd = std::process::Command::new(&exe);
-    cmd.current_dir(&dir).env("HOS_CONTROL", endpoint);
     // Without --user a directly started game makes a new empty save folder inside the game folder.
     // A save folder the player chose outside the usual layout can't be passed on, and starting the game on other
     // saves than the ones shown would mislead; so say so and let them start Longshot themselves.
     let saves = save_dir(known.as_deref());
-    // A launcher profile is named the way Longshot takes one; `--user` would not reach its saves.
     if let Some(profile) = saves.as_deref().and_then(oj_savefile::profile_of) {
-        cmd.env("LONGSHOT_PROFILE", profile).spawn().map_err(|e| e.to_string())?;
+        on_profile(&dir, &exe, &profile).env("HOS_CONTROL", endpoint).spawn().map_err(|e| e.to_string())?;
         return Ok("Longshot is starting with the bridge on.".into());
     }
+    let mut cmd = std::process::Command::new(&exe);
+    cmd.current_dir(&dir).env("HOS_CONTROL", endpoint);
     let user = match saves {
         Some(d) => Some(oj_savefile::data_dir_of(&d).ok_or(
             "Your chosen save folder isn't inside a Longshot data folder, so the app can't start the game on it. Start Longshot yourself.",
@@ -133,6 +167,33 @@ pub(crate) fn launch_game(state: State<'_, Shared>, confirm: bool) -> Result<Str
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_profile_is_played_through_the_versions_builder() {
+        let version = std::env::temp_dir().join(format!("oj-builder-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&version);
+        let game = version.join("builds").join("default");
+        std::fs::create_dir_all(&game).unwrap();
+        let (exe, profile) = (game.join("longshot.exe"), version.join("me"));
+        let builder = version.join(if cfg!(windows) { "Longshot.exe" } else { "Longshot" });
+        let started = || on_profile(&game, &exe, &profile);
+        let args = |c: &std::process::Command| c.get_args().map(|a| a.to_owned()).collect::<Vec<_>>();
+        // No builder, or a build too old to take a profile from it: the game itself, as before.
+        std::fs::write(game.join("longshot_build.json"), br#"{"features":["profile"]}"#).unwrap();
+        assert_eq!(started().get_program(), exe);
+        std::fs::write(&builder, b"x").unwrap();
+        std::fs::write(game.join("longshot_build.json"), br#"{"features":[]}"#).unwrap();
+        assert_eq!(started().get_program(), exe);
+        assert!(started().get_envs().any(|(k, v)| k == "LONGSHOT_PROFILE" && v == Some(profile.as_os_str())));
+        std::fs::write(game.join("longshot_build.json"), br#"{"features":["profile"]}"#).unwrap();
+        let cmd = started();
+        assert_eq!(cmd.get_program(), builder);
+        assert_eq!(cmd.get_current_dir(), Some(version.as_path()));
+        assert_eq!(args(&cmd), ["play".into(), "--profile".into(), profile.clone().into_os_string()]);
+        let mods = profile.join("mods");
+        assert!(cmd.get_envs().any(|(k, v)| k == "HOS_MODS" && v == Some(mods.as_os_str())));
+        std::fs::remove_dir_all(version).unwrap();
+    }
 
     #[test]
     fn switches_go_where_the_build_and_its_profile_read_them() {

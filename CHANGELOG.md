@@ -6,6 +6,14 @@ that changes what players see.
 
 ## Unreleased
 
+## 1.5.1 - 2026-12-03
+
+- **Longshot mods load when you start the game from the journal.** On a newer launcher's profile, **Start game** now
+  starts it as the launcher does, with the profile's mods.
+- **Start game uses the profile you chose.** With newer builds, a game started by itself played the launcher's last
+  profile instead, and Longshot's latest code refuses to start that way at all. The app now goes through the version's
+  `Longshot.exe`, which may update the game first, as it would from the launcher.
+
 ## 1.5.0 - 2026-12-02
 
 - **Controller support (Windows: Xbox-style controllers and the Switch Pro Controller).** Off until you switch it on in

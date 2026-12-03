@@ -2577,7 +2577,7 @@ dependencies = [
 
 [[package]]
 name = "ocarina-journal"
-version = "1.5.0"
+version = "1.5.1"
 dependencies = [
  "futures",
  "hidapi",
@@ -2602,7 +2602,7 @@ dependencies = [
 
 [[package]]
 name = "oj-bridge"
-version = "1.5.0"
+version = "1.5.1"
 dependencies = [
  "futures",
  "oj-protocol",
@@ -2615,7 +2615,7 @@ dependencies = [
 
 [[package]]
 name = "oj-gamedata"
-version = "1.5.0"
+version = "1.5.1"
 dependencies = [
  "jpeg-encoder",
  "oj-savefile",
@@ -2629,7 +2629,7 @@ dependencies = [
 
 [[package]]
 name = "oj-journal"
-version = "1.5.0"
+version = "1.5.1"
 dependencies = [
  "oj-protocol",
  "oj-testkit",
@@ -2639,7 +2639,7 @@ dependencies = [
 
 [[package]]
 name = "oj-protocol"
-version = "1.5.0"
+version = "1.5.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -2648,7 +2648,7 @@ dependencies = [
 
 [[package]]
 name = "oj-remote"
-version = "1.5.0"
+version = "1.5.1"
 dependencies = [
  "axum",
  "futures",
@@ -2661,7 +2661,7 @@ dependencies = [
 
 [[package]]
 name = "oj-savefile"
-version = "1.5.0"
+version = "1.5.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -2670,7 +2670,7 @@ dependencies = [
 
 [[package]]
 name = "oj-testkit"
-version = "1.5.0"
+version = "1.5.1"
 dependencies = [
  "futures",
  "oj-protocol",

@@ -171,7 +171,8 @@ export function BridgeActions({ s }: { s: LiveState }) {
           <div style={{ padding: "0 1.2em", lineHeight: 1.55, fontSize: ".9em" }}>
             <p>
               This starts Longshot from your game folder with the control bridge on (<b>HOS_CONTROL={s.pipe || "longshot"}</b>, for this launch only) and your
-              normal saves. Nothing is changed on disk.
+              normal saves. With a newer launcher's build it starts the way the launcher does, with your profile's mods, and Longshot may take a moment to get
+              the game ready first.
             </p>
             <p className="muted small">
               If you usually start the game from the Longshot Launcher, that works too, but the bridge is off unless you turn it on.
