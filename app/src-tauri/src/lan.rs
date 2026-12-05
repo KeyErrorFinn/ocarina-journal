@@ -79,13 +79,14 @@ fn links() -> Vec<Link> {
         })
         .collect();
     let mut out = Vec::new();
-    for (name, data) in &sysinfo::Networks::new_with_refreshed_list() {
+    let Ok(networks) = sysinfo::Networks::new_with_refreshed_list() else { return out };
+    for (name, data) in &networks {
         if !std::path::Path::new("/sys/class/net").join(name).join("device").exists() {
             continue;
         }
         for net in data.ip_networks() {
             if let IpAddr::V4(ip) = net.addr {
-                out.push(Link { ip, gateway: routed.contains(&name.as_str()), card: true });
+                out.push(Link { ip, gateway: name.to_str().is_some_and(|n| routed.contains(&n)), card: true });
             }
         }
     }
