@@ -270,7 +270,7 @@ pub(crate) async fn start_remote(app: &AppHandle, enabled: bool, lan: bool) -> R
         return Ok(());
     }
     let bind = if lan {
-        match oj_remote::private_lan_ip() {
+        match crate::lan::private_lan_ip() {
             Some(ip) => ip,
             None => {
                 let msg = "No private network address found (this PC isn't on a home or office network).".to_string();

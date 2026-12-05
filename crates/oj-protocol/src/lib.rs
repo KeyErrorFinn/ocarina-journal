@@ -21,6 +21,13 @@ pub enum Command {
     Subscribe(Subscribe),
 }
 
+/// What Longshot has called the live game feed, newest first: `game` since nightly-1007, `oot` before it [V: the
+/// event names `host/control.c` accepts at commits 7bc53f84 and 77ab34b1].
+pub const FEEDS: [&str; 2] = ["game", "oot"];
+
+/// The other events the bridge streams, which are never the game feed.
+pub const OTHER_EVENTS: [&str; 4] = ["present", "state", "log", "map"];
+
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Subscribe {
     pub events: Vec<String>,
@@ -36,7 +43,7 @@ impl Subscribe {
     /// The subscription measured in spike S1: ~10 Hz at 60 fps, hearts/rupees by name.
     pub fn live_default() -> Self {
         Self {
-            events: vec!["oot".into(), "map".into()],
+            events: vec![FEEDS[0].into(), "map".into()],
             every: 6,
             changes: true,
             flags: vec!["PlayerStatus.Life".into(), "PlayerStatus.CurrentRupee".into(), "PlayerStatus.MaxLife".into()],
@@ -100,43 +107,53 @@ pub struct Status {
     pub game: Option<Game>,
 }
 
-/// The `game` object of an `oot` event or `status` response.
+/// A value of the expected type, or the type's empty value.
+fn lenient<'de, D, T>(d: D) -> Result<T, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: Default + serde::de::DeserializeOwned,
+{
+    Ok(serde_json::from_value(Value::deserialize(d)?).unwrap_or_default())
+}
+
+/// The `game` object of a game event or `status` response. A field the game could not read is `null`, and a later
+/// build may change a field's type: either way that field alone is left empty rather than the sample being lost.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct Game {
-    #[serde(default)]
+    #[serde(default, deserialize_with = "lenient")]
     pub t: f64,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "lenient")]
     pub frame: u64,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "lenient")]
     pub map: Option<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "lenient")]
     pub pos: Option<[f64; 3]>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "lenient")]
     pub facing: Option<f64>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "lenient")]
     pub camera: Option<f64>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "lenient")]
     pub event: bool,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "lenient")]
     pub loading: bool,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "lenient")]
     pub age: Option<String>,
     /// Life in quarter hearts (4 per heart).
-    #[serde(default)]
+    #[serde(default, deserialize_with = "lenient")]
     pub life: Option<i64>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "lenient")]
     pub max_life: Option<i64>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "lenient")]
     pub rupees: Option<i64>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "lenient")]
     pub prompt: Option<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "lenient")]
     pub music: Option<String>,
     /// Flags subscribed by name.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "lenient")]
     pub flags: BTreeMap<String, Value>,
     /// Hash (`"0x..."`) -> new value, present only when something changed.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "lenient")]
     pub changed: BTreeMap<String, Value>,
 }
 
@@ -154,7 +171,8 @@ pub struct MapChange {
 /// An unsolicited event line (`{"event": ...}`).
 #[derive(Debug, Clone, PartialEq)]
 pub enum Event {
-    Oot {
+    /// A sample of the game, whatever the build calls its feed.
+    Game {
         frame: u64,
         game: Game,
     },
@@ -185,17 +203,16 @@ pub enum DecodeError {
 pub fn decode_line(line: &str) -> Result<Incoming, DecodeError> {
     let v: Value = serde_json::from_str(line)?;
     if let Some(kind) = v.get("event").and_then(Value::as_str).map(str::to_owned) {
-        let ev = match kind.as_str() {
-            "oot" => match v.get("game").cloned().map(serde_json::from_value::<Game>) {
-                Some(Ok(game)) => {
-                    Event::Oot { frame: v.get("frame").and_then(Value::as_u64).unwrap_or(game.frame), game }
-                }
-                _ => Event::Other { kind, raw: v },
-            },
-            "map" => match serde_json::from_value::<MapChange>(v.clone()) {
+        // The game feed is known by what it carries, a `game` object, so a build that renames it is still read.
+        let sample = v.get("game").filter(|g| g.is_object()).cloned().map(serde_json::from_value::<Game>);
+        let ev = match (kind.as_str(), sample) {
+            ("map", _) => match serde_json::from_value::<MapChange>(v.clone()) {
                 Ok(m) => Event::Map(m),
                 Err(_) => Event::Other { kind, raw: v },
             },
+            (_, Some(Ok(game))) => {
+                Event::Game { frame: v.get("frame").and_then(Value::as_u64).unwrap_or(game.frame), game }
+            }
             _ => Event::Other { kind, raw: v },
         };
         return Ok(Incoming::Event(ev));
@@ -222,7 +239,7 @@ mod tests {
     fn decodes_synthetic_oot_event() {
         let line = r#"{"event":"oot","sub":2,"frame":60,"game":{"t":1.0,"frame":60,"map":"TestMeadow","pos":[1.0,0.0,2.0],"facing":90.0,"camera":90.0,"event":false,"loading":false,"age":"child","life":20,"max_life":20,"rupees":100,"prompt":null,"music":null,"flags":{},"changed":{"0x00000001":1}},"_t":1.0}"#;
         match decode_line(line).unwrap() {
-            Incoming::Event(Event::Oot { frame, game }) => {
+            Incoming::Event(Event::Game { frame, game }) => {
                 assert_eq!(frame, 60);
                 assert_eq!(game.life, Some(20));
                 assert_eq!(game.rupees, Some(100));
@@ -230,6 +247,24 @@ mod tests {
             }
             other => panic!("unexpected {other:?}"),
         }
+    }
+
+    #[test]
+    fn the_game_feed_is_read_under_any_name() {
+        for name in ["game", "oot", "renamed_again"] {
+            let line = format!(r#"{{"event":"{name}","sub":2,"frame":9,"game":{{"t":1.0,"frame":9,"life":12}}}}"#);
+            let Incoming::Event(Event::Game { frame, game }) = decode_line(&line).unwrap() else { panic!("{name}") };
+            assert_eq!((frame, game.life), (9, Some(12)));
+        }
+    }
+
+    #[test]
+    fn an_unreadable_field_leaves_the_rest_of_the_sample() {
+        // Newer builds write `null` for what they could not read.
+        let line = r#"{"event":"game","sub":2,"frame":9,"game":{"t":1.0,"frame":9,"map":"TestMeadow","pos":null,"event":null,"loading":null,"age":null,"life":null,"rupees":"many","flags":null}}"#;
+        let Incoming::Event(Event::Game { game, .. }) = decode_line(line).unwrap() else { panic!() };
+        assert_eq!(game.map.as_deref(), Some("TestMeadow"));
+        assert!(!game.event && !game.loading && game.rupees.is_none() && game.flags.is_empty());
     }
 
     #[test]

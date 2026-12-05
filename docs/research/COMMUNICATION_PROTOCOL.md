@@ -49,6 +49,8 @@ Commands **never** sent by default: `press`, `stick`, `sequence`, `release`, `op
 
 ### I.4 The `oot` event, field by field **[C]**
 
+From `nightly-1007` the event is called `game`; see [save formats](GAME_STATE_AND_SAVE_FORMATS.md).
+
 ```json
 {"event":"oot","sub":11,"frame":6002,"game":{
   "t":102.1,"frame":6001,"map":"KokiriForest_Child","pos":[0.0,0.0,0.0],

@@ -14,6 +14,7 @@ tracing.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]
+serde_json.workspace = true
 oj-testkit = { path = "../oj-testkit" }
 tokio = { workspace = true, features = ["test-util"] }
 

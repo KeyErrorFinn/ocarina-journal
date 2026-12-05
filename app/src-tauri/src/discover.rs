@@ -140,12 +140,19 @@ pub(crate) fn roots() -> Vec<PathBuf> {
         // Some installs keep versions and profiles in the launcher's settings folder itself [I: one player's report].
         out.push(settings);
     }
+    // Wherever Longshot's programs have been seen running from.
+    out.extend(crate::seen::folders());
     let mut seen = std::collections::HashSet::new();
     out.retain(|p| seen.insert(p.clone()));
     out
 }
 
 static KEPT: Mutex<Option<(Instant, Arc<Found>)>> = Mutex::new(None);
+
+/// Has [`installed`] look again, as when there is somewhere new to look.
+pub(crate) fn forget() {
+    *KEPT.lock().unwrap() = None;
+}
 
 /// What lies under [`roots`], looked for again every so often.
 pub(crate) fn installed() -> Arc<Found> {

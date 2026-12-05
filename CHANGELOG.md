@@ -6,6 +6,17 @@ that changes what players see.
 
 ## Unreleased
 
+## 1.5.2 - 2026-12-05
+
+- **Live tracking works with newer Longshot nightlies again.** From nightly-1007 the game's live data has a new name,
+  so the journal linked but stayed on "waiting for gameplay". The app now asks for either name, takes any new one
+  Longshot lists, and failing that reads the game another way.
+- **Start game and game detection follow the renamed game program** (`longshot-game.exe`), which only starts through
+  Longshot's own builder.
+- **Custom and renamed folders are found by themselves.** While Longshot or its launcher runs, the app notes where it
+  runs from and which save folder the game is using, and looks there again later.
+- **Second screen with a VPN on.** It now listens on your home network's address, not the VPN's.
+
 ## 1.5.1 - 2026-12-03
 
 - **Longshot mods load when you start the game from the journal.** On a newer launcher's profile, **Start game** now

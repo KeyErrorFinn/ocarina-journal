@@ -52,10 +52,34 @@ found the build and the profile's saves with nothing set.
 - The control bridge still says protocol 1, with the same fields in its `oot` samples (`host/control.c`,
   `game/oot_state_tap.c`). **[U]** against a running nightly.
 
+### From nightly-1007 (the Rust rewrite of the game side)
+
+**[V]** by reading Longshot's source at commit `7bc53f84` (`nightly-1119`) and LongshotLauncher's at `20bedec`; the
+rewrite is `d984fd70`, first in `nightly-1007`.
+
+- The bridge's game feed is the `game` event, no longer `oot`; `subscribe` naming `oot` is refused with `bad_request`
+  and the list of names it does accept (`host/control.c`). `status` still carries the same `game` snapshot. Fields the
+  game cannot read are `null`, including `event` and `loading`.
+- The game program is `longshot-game.exe` and refuses to start other than through the builder
+  (`builder/crates/build-core/src/game_layout.rs`). The version folder's `version.json` names the builder (`program`).
+- A profile with code mods gets its own build folder beside `builds\default`
+  (`builder/crates/build-driver/src/play.rs`).
+- A profile's settings are in `settings\settings.toml`; `saves\save` and `saves\save-work` are unchanged.
+- `longshot_env.txt` is still read from the profile, else the build, and still takes `HOS_CONTROL` as a bare name
+  (`build-core/src/game_env.rs`).
+
+The app asks for each feed name it knows, then any the refusal lists, and failing all of them polls `status`. It also
+asks the bridge's `saves` command which save folder is mounted, and remembers the folders Longshot's programs run from,
+so neither depends on what Longshot calls them (`app/src-tauri/src/seen.rs`).
+
 Because Longshot's layout has changed more than once, the app also searches Longshot's folders, and any folder its
 launchers' `.json` files name, for the signs of a game (`romfs\GameData`, or `longshot_romfs.idx`) and of saves
 (`slot_NN\progress.sav`), whatever the folders are called (`app/src-tauri/src/discover.rs`). A change to the file
 formats themselves still needs the app updated.
+
+**[V]** by running a `nightly-1119-7bc53f84` build on Windows with a test profile holding a copy of a save, Longshot's
+sandbox off: **Start game** launched `longshot-game.exe` through the builder, the bridge sent live samples after the
+save loaded, and `saves` named the mounted save folder.
 
 ## 2. Save file binary layout (little-endian) **[C]** per PR 1401 header
 

@@ -1,13 +1,17 @@
 //! Read-only client for Longshot's control bridge.
 //!
 //! [`spawn`] starts a supervisor task that connects (with exponential backoff), subscribes to the
-//! live `oot`/`map` events, and forwards them as [`BridgeEvent`]s over a bounded channel. It sends
+//! live game and `map` events, and forwards them as [`BridgeEvent`]s over a bounded channel. It sends
 //! only the read-only commands defined in `oj-protocol`.
 //!
-//! Slow consumers: high-rate `Oot` samples are dropped (and counted) when the channel is full so
+//! Longshot has renamed its game feed once, so the client asks for each name it knows, then for any
+//! the bridge's refusal lists, and failing all of them reads the game from `status` instead.
+//!
+//! Slow consumers: high-rate samples are dropped (and counted) when the channel is full so
 //! the bridge's own writer is never blocked by us; lifecycle events always wait for room.
 
 use std::{
+    collections::VecDeque,
     future::Future,
     io,
     pin::Pin,
@@ -19,11 +23,15 @@ use std::{
 };
 
 use futures::{SinkExt, StreamExt};
-use oj_protocol::{decode_line, Command, Event, Game, Incoming, MapChange, Request, Status, Subscribe, MAX_LINE};
+use oj_protocol::{
+    decode_line, Command, Event, Game, Incoming, MapChange, Request, Response, Status, Subscribe, FEEDS, MAX_LINE,
+    OTHER_EVENTS,
+};
 use tokio::{
     io::{AsyncRead, AsyncWrite},
     sync::mpsc,
     task::JoinHandle,
+    time::{interval, MissedTickBehavior},
 };
 use tokio_util::codec::{Framed, LinesCodec};
 
@@ -67,6 +75,10 @@ pub struct Config {
     pub backoff_max: Duration,
     /// Capacity of the event channel handed to the consumer.
     pub channel: usize,
+    /// How often to read the game from `status` when no feed can be subscribed to.
+    pub poll_every: Duration,
+    /// How often to ask where the game's saves are.
+    pub saves_every: Duration,
 }
 
 impl Default for Config {
@@ -76,6 +88,8 @@ impl Default for Config {
             backoff_initial: Duration::from_millis(500),
             backoff_max: Duration::from_secs(5),
             channel: 256,
+            poll_every: Duration::from_millis(500),
+            saves_every: Duration::from_secs(15),
         }
     }
 }
@@ -91,6 +105,8 @@ pub enum BridgeEvent {
         game: Box<Game>,
     },
     Map(MapChange),
+    /// The save folder the running game says it has mounted.
+    Saves(String),
     /// A server error reply (for example `unavailable` before the game opens its saves).
     ServerError {
         error: String,
@@ -157,6 +173,71 @@ async fn supervise<C: Connector>(connector: C, config: Config, tx: mpsc::Sender<
     }
 }
 
+/// Request ids: the first `status` is 1; the others count up from here, so a reply says what it answers.
+const STATUS_ID: u64 = 1;
+
+/// The feed names to try: those this client knows.
+fn known_feeds() -> VecDeque<String> {
+    FEEDS.iter().map(|f| (*f).to_string()).collect()
+}
+
+/// The event names a refused `subscribe` lists as accepted (`"events: present, state, log, map, game"`) that could be
+/// the game feed.
+fn offered_feeds(message: &str) -> impl Iterator<Item = &str> {
+    message
+        .strip_prefix("events:")
+        .into_iter()
+        .flat_map(|list| list.split(','))
+        .map(str::trim)
+        .filter(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_alphanumeric() || c == '_'))
+        .filter(|n| !OTHER_EVENTS.contains(n))
+}
+
+/// What one connection has asked for and is waiting on.
+struct Asked {
+    next_id: u64,
+    /// The subscription waiting for its reply.
+    subscribe: Option<u64>,
+    feeds: VecDeque<String>,
+    tried: Vec<String>,
+    /// No feed could be subscribed to: the game is read from `status`.
+    polling: bool,
+    poll: Option<u64>,
+    polled_frame: Option<u64>,
+    saves: Option<u64>,
+    save_folder: Option<String>,
+}
+
+impl Asked {
+    fn request(&mut self, cmd: Command) -> (u64, String) {
+        self.next_id += 1;
+        (self.next_id, Request { id: self.next_id, cmd }.to_line())
+    }
+
+    /// The request for the next feed name, or `None` when there is none left and polling takes over.
+    fn subscribe_next(&mut self, template: &Subscribe) -> Option<String> {
+        let Some(feed) = self.feeds.pop_front() else {
+            self.subscribe = None;
+            self.polling = true;
+            return None;
+        };
+        let mut wanted = template.clone();
+        wanted.events = vec![feed.clone(), "map".into()];
+        self.tried.push(feed);
+        let (id, line) = self.request(Command::Subscribe(wanted));
+        self.subscribe = Some(id);
+        Some(line)
+    }
+
+    fn refused(&mut self, message: Option<&str>) {
+        for name in message.into_iter().flat_map(offered_feeds) {
+            if !self.tried.iter().chain(&self.feeds).any(|n| n == name) {
+                self.feeds.push_back(name.to_string());
+            }
+        }
+    }
+}
+
 /// Run one connection. `Err(())` means the consumer dropped the receiver.
 async fn session(
     stream: Box<dyn Stream>,
@@ -165,60 +246,147 @@ async fn session(
     stats: &Stats,
 ) -> Result<(), ()> {
     let mut framed = Framed::new(stream, LinesCodec::new_with_max_length(MAX_LINE));
-    const STATUS_ID: u64 = 1;
-    const SUBSCRIBE_ID: u64 = 2;
-    let hello = [
-        Request { id: STATUS_ID, cmd: Command::Status },
-        Request { id: SUBSCRIBE_ID, cmd: Command::Subscribe(config.subscribe.clone()) },
-    ];
-    for r in hello {
-        if framed.send(r.to_line()).await.is_err() {
+    let mut asked = Asked {
+        next_id: STATUS_ID,
+        subscribe: None,
+        feeds: known_feeds(),
+        tried: Vec::new(),
+        polling: false,
+        poll: None,
+        polled_frame: None,
+        saves: None,
+        save_folder: None,
+    };
+    let status = Request { id: STATUS_ID, cmd: Command::Status }.to_line();
+    for line in [Some(status), asked.subscribe_next(&config.subscribe)].into_iter().flatten() {
+        if framed.send(line).await.is_err() {
             return Ok(());
         }
     }
-    while let Some(next) = framed.next().await {
-        let line = match next {
-            Ok(l) => l,
-            Err(e) => {
-                // Over-long line or I/O error: resynchronising is not safe, reconnect.
-                tracing::warn!("bridge read error: {e}");
-                stats.bad_lines.fetch_add(1, Ordering::Relaxed);
-                return Ok(());
-            }
-        };
-        let incoming = match decode_line(&line) {
-            Ok(i) => i,
-            Err(e) => {
-                tracing::debug!("undecodable line: {e}");
-                stats.bad_lines.fetch_add(1, Ordering::Relaxed);
-                continue;
-            }
-        };
-        match incoming {
-            Incoming::Response(r) if r.id == STATUS_ID && r.ok => {
-                tx.send(BridgeEvent::Connected(r.as_status())).await.map_err(|_| ())?;
-            }
-            Incoming::Response(r) if !r.ok => {
-                let ev =
-                    BridgeEvent::ServerError { error: r.error.unwrap_or_else(|| "unknown".into()), message: r.message };
-                tx.send(ev).await.map_err(|_| ())?;
-            }
-            Incoming::Response(_) => {}
-            Incoming::Event(Event::Oot { frame, game }) => {
-                let ev = BridgeEvent::Sample { frame, game: Box::new(game) };
-                if let Err(mpsc::error::TrySendError::Full(_)) = tx.try_send(ev) {
-                    stats.samples_dropped.fetch_add(1, Ordering::Relaxed);
-                } else if tx.is_closed() {
-                    return Err(());
+    let mut poll = interval(config.poll_every);
+    let mut saves = interval(config.saves_every);
+    poll.set_missed_tick_behavior(MissedTickBehavior::Delay);
+    saves.set_missed_tick_behavior(MissedTickBehavior::Delay);
+    loop {
+        let send = tokio::select! {
+            // Replies first, so the opening `status` is handled before anything is asked on a timer.
+            biased;
+            next = framed.next() => {
+                let line = match next {
+                    None => return Ok(()),
+                    Some(Ok(l)) => l,
+                    Some(Err(e)) => {
+                        // Over-long line or I/O error: resynchronising is not safe, reconnect.
+                        tracing::warn!("bridge read error: {e}");
+                        stats.bad_lines.fetch_add(1, Ordering::Relaxed);
+                        return Ok(());
+                    }
+                };
+                match decode_line(&line) {
+                    Ok(Incoming::Response(r)) => reply(r, &mut asked, config, tx).await?,
+                    Ok(Incoming::Event(event)) => {
+                        forward(event, tx, stats).await?;
+                        None
+                    }
+                    Err(e) => {
+                        tracing::debug!("undecodable line: {e}");
+                        stats.bad_lines.fetch_add(1, Ordering::Relaxed);
+                        None
+                    }
                 }
             }
-            Incoming::Event(Event::Map(m)) => {
-                tx.send(BridgeEvent::Map(m)).await.map_err(|_| ())?;
+            _ = saves.tick(), if asked.saves.is_none() => {
+                let (id, line) = asked.request(Command::Saves);
+                asked.saves = Some(id);
+                Some(line)
             }
-            Incoming::Event(Event::Other { kind, .. }) => {
-                tx.send(BridgeEvent::Other { kind }).await.map_err(|_| ())?;
+            _ = poll.tick(), if asked.polling && asked.poll.is_none() => {
+                let (id, line) = asked.request(Command::Status);
+                asked.poll = Some(id);
+                Some(line)
+            }
+        };
+        if let Some(line) = send {
+            if framed.send(line).await.is_err() {
+                return Ok(());
             }
         }
     }
-    Ok(())
+}
+
+/// Acts on a reply, and returns a further request to send if it calls for one.
+async fn reply(
+    r: Response,
+    asked: &mut Asked,
+    config: &Config,
+    tx: &mpsc::Sender<BridgeEvent>,
+) -> Result<Option<String>, ()> {
+    let id = Some(r.id);
+    let event = if r.id == STATUS_ID && r.ok {
+        Some(BridgeEvent::Connected(r.as_status()))
+    } else if id == asked.subscribe {
+        asked.subscribe = None;
+        if !r.ok {
+            tracing::info!("bridge refused a subscription: {:?}", r.message);
+            asked.refused(r.message.as_deref());
+            return Ok(asked.subscribe_next(&config.subscribe));
+        }
+        None
+    } else if id == asked.saves {
+        asked.saves = None;
+        // (refused until the game has opened its saves, and by builds without the command: asked again later)
+        let folder = r.body.get("path").and_then(|p| p.as_str()).filter(|_| r.ok).map(str::to_string);
+        match folder {
+            Some(f) if asked.save_folder.as_ref() != Some(&f) => {
+                asked.save_folder = Some(f.clone());
+                Some(BridgeEvent::Saves(f))
+            }
+            _ => None,
+        }
+    } else if id == asked.poll {
+        asked.poll = None;
+        // (outside play `status` repeats the last snapshot, which is not a new sample)
+        let game = r.as_status().and_then(|s| s.game).filter(|g| asked.polled_frame != Some(g.frame));
+        game.map(|g| {
+            asked.polled_frame = Some(g.frame);
+            BridgeEvent::Sample { frame: g.frame, game: Box::new(g) }
+        })
+    } else if !r.ok {
+        Some(BridgeEvent::ServerError { error: r.error.unwrap_or_else(|| "unknown".into()), message: r.message })
+    } else {
+        None
+    };
+    if let Some(event) = event {
+        tx.send(event).await.map_err(|_| ())?;
+    }
+    Ok(None)
+}
+
+async fn forward(event: Event, tx: &mpsc::Sender<BridgeEvent>, stats: &Stats) -> Result<(), ()> {
+    match event {
+        Event::Game { frame, game } => {
+            let ev = BridgeEvent::Sample { frame, game: Box::new(game) };
+            if let Err(mpsc::error::TrySendError::Full(_)) = tx.try_send(ev) {
+                stats.samples_dropped.fetch_add(1, Ordering::Relaxed);
+            } else if tx.is_closed() {
+                return Err(());
+            }
+            Ok(())
+        }
+        Event::Map(m) => tx.send(BridgeEvent::Map(m)).await.map_err(|_| ()),
+        Event::Other { kind, .. } => tx.send(BridgeEvent::Other { kind }).await.map_err(|_| ()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_refusal_names_the_feeds_to_try() {
+        let offered: Vec<_> = offered_feeds("events: present, state, log, map, world").collect();
+        assert_eq!(offered, ["world"]);
+        assert_eq!(offered_feeds("every: 1 to 216000 frames").count(), 0);
+        assert_eq!(offered_feeds("events: a list (present, state, log, map, game)").count(), 0);
+    }
 }
