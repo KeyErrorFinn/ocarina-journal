@@ -1,7 +1,7 @@
 //! A fake Longshot control bridge that replays a synthetic session.
 //!
 //! `serve` speaks the server side of protocol 1 over any async stream: it answers `status`,
-//! acknowledges `subscribe`, then streams the fixture's `oot`/`map` events at a fixed pace.
+//! acknowledges `subscribe`, then streams the fixture's game and `map` events at a fixed pace.
 //! Anything else is refused with `unknown_command`, mirroring a read-only client's needs.
 //! It deliberately does not depend on `oj-bridge`, so the client's tests can use it without a
 //! dependency cycle.

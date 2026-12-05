@@ -22,9 +22,11 @@ mod discover;
 mod game_dir;
 mod game_files;
 mod journal_store;
+mod lan;
 mod platform;
 mod remote;
 mod save_log;
+mod seen;
 mod settings;
 mod storage;
 mod switch_pad;
@@ -219,6 +221,7 @@ pub fn run() {
                                     s.version = status.and_then(|st| st.version);
                                 }
                                 BridgeEvent::Disconnected => {
+                                    seen::mounted(None);
                                     s.connected = false;
                                     s.game = None;
                                     save_journal(day, &journal.snapshot());
@@ -244,6 +247,7 @@ pub fn run() {
                                 BridgeEvent::ServerError { error, message } => {
                                     s.last_error = Some(message.unwrap_or(error));
                                 }
+                                BridgeEvent::Saves(path) => seen::mounted(Some(&path)),
                                 BridgeEvent::Map(_) | BridgeEvent::Other { .. } => {}
                             }
                             s.samples_dropped = bridge.stats.samples_dropped.load(Ordering::Relaxed);
@@ -274,12 +278,22 @@ pub fn run() {
                                 // detected for this round; the saves are still reported.
                                 let Ok(mut sys) = System::new() else { return (false, saves, None) };
                                 sys.refresh_processes(ProcessesToUpdate::All, true);
-                                let found: Vec<_> = sys
-                                    .processes()
-                                    .values()
-                                    .filter(|p| platform::is_game_process(&p.name().to_string_lossy()))
-                                    .map(|p| p.exe().map(|e| e.to_path_buf()))
-                                    .collect();
+                                let mut found = Vec::new();
+                                for p in sys.processes().values() {
+                                    let name = p.name().to_string_lossy();
+                                    if !platform::is_longshot_program(&name) {
+                                        continue;
+                                    }
+                                    let exe = p.exe();
+                                    let game = exe.and_then(game_dir::beside);
+                                    if let Some(exe) = exe {
+                                        // (where it runs from is where to look next time, whatever the folders are called)
+                                        seen::program(exe, game.as_deref());
+                                    }
+                                    if platform::is_game_process(&name, game.is_some()) {
+                                        found.push(exe.map(|e| e.to_path_buf()));
+                                    }
+                                }
                                 let running = !found.is_empty();
                                 let game_dir = found
                                     .iter()

@@ -21,7 +21,7 @@ it can show the same journal on your phone, tablet or a second monitor (see [Sec
 > Ocarina Journal contains no game files, keys, Nintendo assets or Nintendo source code. All artwork in the
 > app is original. "Zelda", "Ocarina of Time" and related names belong to Nintendo.
 
-**Status: 1.5.1.** The Windows app (first released as 1.0.0) runs and reads real saves. The Linux build is new in
+**Status: 1.5.2.** The Windows app (first released as 1.0.0) runs and reads real saves. The Linux build is new in
 1.1.0: CI builds it and starts it in a virtual display, but it hasn't yet been run against a live Linux Longshot
 game, so treat Linux as an early release (see [`docs/research/LINUX.md`](docs/research/LINUX.md)). Expect rough
 edges, and see [Known gaps](#known-gaps) for what is still unverified.
@@ -97,11 +97,13 @@ The cog on the Home screen opens a Settings page with a card for each of these:
 
 - **Status**: whether the bridge is connected, the game and app versions, and the game and save folders in use.
 - **Game folder**: the app looks for the game in Longshot's usual places, including the newer launcher's. For a
-  portable launcher or an unusual place, choose your Longshot folder (or one above it) here. Newer builds read the
-  game's files from your own `.nup`, and so does the app, read-only.
+  portable launcher or an unusual place, start the game once with the app open and it notes where it runs from, or
+  choose your Longshot folder (or one above it) here. Newer builds read the game's files from your own `.nup`, and so
+  does the app, read-only.
 - **Save folder**: if the app picks the wrong saves (or none), choose the folder that holds your `slot_00`,
   `slot_01`, ... folders with the Browse button, or paste it. The choice is remembered and the folder is only read. The
   automatic search also looks in Longshot's launcher data folder and uses whichever saves changed most recently.
+  While the game is running and linked, it uses the save folder the game says it has open.
 - **Second screen**: show the journal on a phone, tablet or another monitor (below).
 - **Updates**: "Check for updates", and a switch for the check that runs when the app starts (on by default). A newer
   release only brings up a question; "yes" opens its GitHub page. Nothing is downloaded or installed for you.
@@ -126,7 +128,8 @@ per device. Design and threat notes:
 **Using it**
 
 1. Turn on "Show on another screen". By default only this PC can open it. Turn on "Allow other devices on my network"
-   for a phone or tablet; the app then listens only on this PC's private network address (never on every address)
+   for a phone or tablet; the app then listens only on this PC's home network address (never on every address, and
+   not a VPN's)
    and shows a QR code.
 2. On the other device scan the QR code (or open the address shown). The address carries the **pairing code**, so
    you only type the **4-digit code**, which the app shows under "Show" and which changes every minute. If you

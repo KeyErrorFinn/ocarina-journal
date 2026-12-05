@@ -31,16 +31,31 @@ fn switches_file(game: &std::path::Path, saves: Option<&std::path::Path>) -> std
     }
 }
 
-/// The program that plays a build: the `Longshot` in the version folder above `builds/<name>`, when the build's record
-/// says it takes a profile. A newer game started by itself hands over to it without the profile asked for, and the
-/// newest refuses to start at all [V: Longshot's `host/hos_main.c` at commits 77ab34b1 and 0b3710dc].
-fn builder_of(game: &std::path::Path) -> Option<std::path::PathBuf> {
-    let builds = game.parent().filter(|p| p.file_name().is_some_and(|n| n == "builds"))?;
-    let builder = builds.parent()?.join(if cfg!(windows) { "Longshot.exe" } else { "Longshot" });
-    let record: serde_json::Value =
-        serde_json::from_slice(&std::fs::read(game.join("longshot_build.json")).ok()?).ok()?;
-    let profiles = record["features"].as_array()?.iter().any(|f| f == "profile");
-    (profiles && builder.is_file()).then_some(builder)
+/// The builder of a build that the newer launcher's version folder made, which is what starts it: Longshot's newer
+/// games refuse to be started directly, and older ones hand over to the builder without the profile. The version
+/// folder, a few levels above the build, names its builder in `version.json` [V: the launcher's `docs/paths.md` at
+/// commit 20bedec, and seen on an install]; one without that file is `Longshot` beside `builds`.
+fn builder_of(game: &std::path::Path, exe: &std::path::Path) -> Option<std::path::PathBuf> {
+    let takes_profiles = std::fs::read(game.join("longshot_build.json"))
+        .ok()
+        .and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok())
+        .is_some_and(|r| r["features"].as_array().is_some_and(|f| f.iter().any(|f| f == "profile")));
+    if !takes_profiles && !platform::needs_builder(exe) {
+        return None;
+    }
+    let plain = if cfg!(windows) { "Longshot.exe" } else { "Longshot" };
+    game.ancestors().skip(1).take(3).find_map(|above| {
+        let named = std::fs::read(above.join("version.json"))
+            .ok()
+            .and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok())
+            .and_then(|v| v["program"].as_str().map(str::to_string))
+            // (a bare file name: the record may not send us elsewhere)
+            .filter(|n| std::path::Path::new(n).file_name().is_some_and(|f| f == n.as_str()));
+        let beside_builds = game.parent() == Some(above.join("builds").as_path());
+        let builder = above.join(named.as_deref().or(beside_builds.then_some(plain))?);
+        // (never the game itself, which shares the builder's name in older layouts on Windows)
+        (builder.is_file() && builder != exe).then_some(builder)
+    })
 }
 
 /// How to start the game at `exe` on a launcher profile, as the launcher's Play does: through the version's builder
@@ -49,7 +64,7 @@ fn builder_of(game: &std::path::Path) -> Option<std::path::PathBuf> {
 /// a nightly's log with and without it].
 fn on_profile(game: &std::path::Path, exe: &std::path::Path, profile: &std::path::Path) -> std::process::Command {
     let profile = discover::plain(profile.to_path_buf());
-    let mut cmd = match builder_of(game) {
+    let mut cmd = match builder_of(game, exe) {
         Some(builder) => {
             let mut cmd = std::process::Command::new(&builder);
             cmd.current_dir(builder.parent().unwrap_or(game)).args(["play", "--profile"]).arg(&profile);
@@ -128,8 +143,14 @@ pub(crate) fn launch_game(state: State<'_, Shared>, confirm: bool) -> Result<Str
     let known = state.0.lock().unwrap().game_dir.clone();
     let dir = find_game_dir(known.as_deref()).ok_or("The game folder was not found.")?;
     let exe = platform::game_binary(&dir);
-    if !exe.is_file() {
-        return Err(format!("{} does not exist.", exe.display()));
+    let builder = builder_of(&dir, &exe);
+    if builder.is_none() {
+        if !exe.is_file() {
+            return Err(format!("{} does not exist.", exe.display()));
+        }
+        if platform::needs_builder(&exe) {
+            return Err("This Longshot build is started by its launcher, which the app didn't find. Start it from the Longshot launcher.".into());
+        }
     }
     let endpoint = pipe_name();
     #[cfg(unix)]
@@ -192,6 +213,25 @@ mod tests {
         assert_eq!(args(&cmd), ["play".into(), "--profile".into(), profile.clone().into_os_string()]);
         let mods = profile.join("mods");
         assert!(cmd.get_envs().any(|(k, v)| k == "HOS_MODS" && v == Some(mods.as_os_str())));
+        std::fs::remove_dir_all(version).unwrap();
+    }
+
+    #[test]
+    fn a_newer_build_is_found_its_builder_wherever_the_builds_are_kept() {
+        let version = std::env::temp_dir().join(format!("oj-newbuilder-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&version);
+        let name = if cfg!(windows) { "longshot-game.exe" } else { "longshot-game" };
+        for game in [version.join("builds").join("0f3a"), version.join("renamed").join("mods").join("0f3a")] {
+            std::fs::create_dir_all(&game).unwrap();
+            let exe = game.join(name);
+            std::fs::write(&exe, b"x").unwrap();
+            std::fs::write(version.join("TheBuilder"), b"x").unwrap();
+            std::fs::write(version.join("version.json"), br#"{"program":"TheBuilder"}"#).unwrap();
+            assert_eq!(builder_of(&game, &exe), Some(version.join("TheBuilder")));
+            // A record naming anything but a file beside it is not followed.
+            std::fs::write(version.join("version.json"), br#"{"program":"../TheBuilder"}"#).unwrap();
+            assert_eq!(builder_of(&game, &exe), None);
+        }
         std::fs::remove_dir_all(version).unwrap();
     }
 

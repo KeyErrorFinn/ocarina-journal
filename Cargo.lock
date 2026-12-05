@@ -1886,6 +1886,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "ipconfig"
+version = "0.3.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4d40460c0ce33d6ce4b0630ad68ff63d6661961c48b6dba35e5a4d81cfb48222"
+dependencies = [
+ "socket2",
+ "widestring",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "ipnet"
 version = "2.12.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2577,10 +2588,11 @@ dependencies = [
 
 [[package]]
 name = "ocarina-journal"
-version = "1.5.1"
+version = "1.5.2"
 dependencies = [
  "futures",
  "hidapi",
+ "ipconfig",
  "jiff",
  "oj-bridge",
  "oj-gamedata",
@@ -2602,11 +2614,12 @@ dependencies = [
 
 [[package]]
 name = "oj-bridge"
-version = "1.5.1"
+version = "1.5.2"
 dependencies = [
  "futures",
  "oj-protocol",
  "oj-testkit",
+ "serde_json",
  "thiserror 2.0.21",
  "tokio",
  "tokio-util",
@@ -2615,7 +2628,7 @@ dependencies = [
 
 [[package]]
 name = "oj-gamedata"
-version = "1.5.1"
+version = "1.5.2"
 dependencies = [
  "jpeg-encoder",
  "oj-savefile",
@@ -2629,7 +2642,7 @@ dependencies = [
 
 [[package]]
 name = "oj-journal"
-version = "1.5.1"
+version = "1.5.2"
 dependencies = [
  "oj-protocol",
  "oj-testkit",
@@ -2639,7 +2652,7 @@ dependencies = [
 
 [[package]]
 name = "oj-protocol"
-version = "1.5.1"
+version = "1.5.2"
 dependencies = [
  "serde",
  "serde_json",
@@ -2648,7 +2661,7 @@ dependencies = [
 
 [[package]]
 name = "oj-remote"
-version = "1.5.1"
+version = "1.5.2"
 dependencies = [
  "axum",
  "futures",
@@ -2661,7 +2674,7 @@ dependencies = [
 
 [[package]]
 name = "oj-savefile"
-version = "1.5.1"
+version = "1.5.2"
 dependencies = [
  "serde",
  "serde_json",
@@ -2670,7 +2683,7 @@ dependencies = [
 
 [[package]]
 name = "oj-testkit"
-version = "1.5.1"
+version = "1.5.2"
 dependencies = [
  "futures",
  "oj-protocol",
@@ -5076,6 +5089,12 @@ dependencies = [
  "windows",
  "windows-core",
 ]
+
+[[package]]
+name = "widestring"
+version = "1.2.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "72069c3113ab32ab29e5584db3c6ec55d416895e60715417b5b883a357c3e471"
 
 [[package]]
 name = "winapi"

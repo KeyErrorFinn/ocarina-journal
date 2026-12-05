@@ -3,6 +3,7 @@
 use crate::discover;
 use crate::game_dir;
 use crate::game_files::{find_game_dir, Reports};
+use crate::seen;
 use crate::storage::{load_json, store_json};
 use crate::{emit, Shared};
 use serde::{Deserialize, Serialize};
@@ -104,14 +105,20 @@ pub(crate) fn set_game_dir(app: AppHandle, path: String) -> Result<(), String> {
     Ok(())
 }
 
-/// The user save folder to read: the one the player chose (if it still holds saves), else the newest found near the
-/// game folder `game_dir` or in Longshot's data folder.
+/// The user save folder to read: the one the player chose (if it still holds saves), else the one the running game
+/// says it uses, else the newest found near the game folder `game_dir`, in Longshot's folders or seen before.
 pub(crate) fn save_dir(game_dir: Option<&str>) -> Option<std::path::PathBuf> {
     let chosen = chosen_save_dir().lock().unwrap().clone();
-    chosen.and_then(|c| discover::saves_in(&c)).or_else(|| {
-        let game = find_game_dir(game_dir);
-        oj_savefile::default_save_dir_among(game.as_deref(), &discover::installed().saves)
-    })
+    chosen
+        .and_then(|c| discover::saves_in(&c))
+        // (`OJ_SAVE_DIR` names one outright, and is applied by the search below)
+        .or_else(|| seen::mounted_saves().filter(|_| std::env::var_os("OJ_SAVE_DIR").is_none()))
+        .or_else(|| {
+            let game = find_game_dir(game_dir);
+            let mut more = discover::installed().saves.clone();
+            more.extend(seen::saves());
+            oj_savefile::default_save_dir_among(game.as_deref(), &more)
+        })
 }
 
 /// `save_dir` for the game folder the app currently knows of.
