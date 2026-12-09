@@ -6,6 +6,11 @@ that changes what players see.
 
 ## Unreleased
 
+## 1.5.3 - 2026-12-09
+
+- **Fixed the Adult Graveyard chest count.** Dampé's race uses one finish-line chest with several possible rewards.
+  The map now counts that chest once and still tracks the race's Piece of Heart separately.
+
 ## 1.5.2 - 2026-12-05
 
 - **Live tracking works with newer Longshot nightlies again.** From nightly-1007 the game's live data has a new name,

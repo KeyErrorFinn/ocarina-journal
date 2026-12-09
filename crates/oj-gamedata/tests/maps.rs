@@ -54,6 +54,27 @@ fn chests_the_game_repeats_or_hides_are_counted_once_or_left_out() {
 }
 
 #[test]
+fn graveyard_counts_the_race_chest_once_and_keeps_the_heart_piece() {
+    let Ok(game) = std::env::var("OJ_TEST_GAME") else { return };
+    let game = oj_gamedata::Game::open(std::path::Path::new(&game)).unwrap();
+    let graveyard =
+        |kind| game.catalogue.iter().find(|c| c.id == kind).unwrap().entries.iter().filter(|e| e.area == "Graveyard");
+    let count_for = |era: &str| {
+        graveyard("chests")
+            .filter(|entry| game.eras(entry).is_none_or(|ages| ages.iter().any(|age| age == era)))
+            .count()
+    };
+    assert_eq!(count_for("adult"), 3);
+    assert_eq!(count_for("child"), 2);
+    assert_eq!(graveyard("chests").count(), 3);
+    let reward = graveyard("chests").find(|entry| entry.label.contains("race reward")).unwrap();
+    assert_eq!(game.eras(reward).unwrap(), ["adult"]);
+    assert_eq!(graveyard("heart-pieces").count(), 4);
+    let heart = graveyard("heart-pieces").find(|entry| entry.ident == "2").unwrap();
+    assert_eq!(game.eras(heart).unwrap(), ["adult"]);
+}
+
+#[test]
 fn bean_soil_spots_come_with_their_rides() {
     let Ok(game) = std::env::var("OJ_TEST_GAME") else { return };
     let files = oj_gamedata::files::GameFiles::open(std::path::Path::new(&game)).unwrap();
