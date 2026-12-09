@@ -89,6 +89,15 @@ that the placement data does not carry. [V] reader dump of both scenes.
 Synthetic world-map layouts were rendered and inspected at 450 and 1280 pixels wide: the era buttons and
 unspecified-era note do not overlap or overflow. This checks the controls, not game-derived map imagery.
 
+### Graveyard chest count
+
+[V] Longshot v3.2.0's Adult Graveyard placement files put four possible rewards at the finish of Dampé's race.
+They share a position to the map's precision and the same opening event. The read-only catalogue and save report
+previously counted all four flags as separate chests, producing a total of six on the Adult map. The journal now
+groups those reward variants into one chest and marks it opened when any of their flags is set. The two chests
+shared by both ages bring the total to three for Adult and two for Child. The race's Piece of Heart keeps its own
+progress entry and flag, so opening a different reward does not collect it.
+
 ## Magic bean soil (2026-11-25)
 
 Each adult-scene `*_Adult_Static` file holds the soil spot and its ride. The soil is `Obj_SmallFarm_A_01` or `_A_02`

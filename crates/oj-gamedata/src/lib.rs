@@ -231,8 +231,7 @@ fn limit(bags: &Bags, group: &str, gd: &GameData, sav: &Save) -> i64 {
 #[derive(Debug, Clone)]
 enum Kind {
     Flag(Option<u32>),
-    /// One thing the game keeps a flag for in each variant of its place (such as Kakariko Village's two adult maps):
-    /// done once any of them is set.
+    /// One thing the game keeps a flag for in each placement or reward variant, done once any of them is set.
     AnyFlag(Vec<u32>),
     Key(i128),
     Count(u32),
@@ -631,8 +630,13 @@ fn placed(
         Actor(i128),
         Own(i128),
     }
+    #[derive(Clone, PartialEq, Eq)]
+    enum ChestContents {
+        Item(String),
+        DampeRaceReward,
+    }
     let mut anchors: Vec<(Anchor, String, String)> = vec![];
-    let mut chests: BTreeMap<i128, (String, String, String, Option<i64>)> = BTreeMap::new();
+    let mut chests: BTreeMap<i128, (String, String, ChestContents, Option<i64>)> = BTreeMap::new();
     let mut dungeon: BTreeMap<String, [u32; 3]> = BTreeMap::new();
     let mut keys_by: BTreeMap<String, BTreeSet<(u8, String)>> = BTreeMap::new();
     let mut bosses_seen: HashSet<String> = HashSet::new();
@@ -678,7 +682,16 @@ fn placed(
                     && gd.find(&format!("IsTreasureBoxOpen.{}", py_int(a.hash.as_ref()))).is_some()
                 {
                     let room = dyn_.get("DefaultDungeonRoomIndex").and_then(Val::int).map(|r| r as i64);
-                    chests.insert(h, (banc.clone(), where_.clone(), drop.to_string(), room));
+                    // The race places one actor per possible prize at its finish. Use the same grouping key for
+                    // those actors, while the heart-piece anchor still tracks only its own reward.
+                    let contents = if banc.strip_suffix("_Alternative").unwrap_or(banc) == "Graveyard_Adult"
+                        && dyn_.get("GetEventName").and_then(Val::as_str) == Some("MiniGame_DampeRace_OpenGoalTBox")
+                    {
+                        ChestContents::DampeRaceReward
+                    } else {
+                        ChestContents::Item(drop.to_string())
+                    };
+                    chests.insert(h, (banc.clone(), where_.clone(), contents, room));
                 }
             }
             if let Some(h) = hs {
@@ -838,27 +851,26 @@ fn placed(
     }
 
     // chests
-    // A chest that a place keeps in two variants (Kakariko Village's `_Adult` and `_Adult_Alternative`, the same chest
-    // at the same spot with a flag of its own in each) is one chest: it is done once either flag is set.
+    // A chest at the same spot with the same contents in two variants of a map counts once, as does the race reward.
     let variant_of = |banc: &str| banc.strip_suffix("_Alternative").unwrap_or(banc).to_string();
-    let mut by_area: BTreeMap<String, Vec<(i64, String, String, String, Vec<i128>)>> = BTreeMap::new();
-    for (h, (banc, w, drop, room)) in &chests {
+    let mut by_area: BTreeMap<String, Vec<(i64, String, ChestContents, String, Vec<i128>)>> = BTreeMap::new();
+    for (h, (banc, w, contents, room)) in &chests {
         let rows = by_area.entry(area_of(banc)).or_default();
         let (room, base) = (room.unwrap_or(-1), variant_of(banc));
-        match rows.iter_mut().find(|r| (r.0, &r.1, &r.2, &r.3) == (room, w, drop, &base)) {
+        match rows.iter_mut().find(|r| (r.0, &r.1, &r.2, &r.3) == (room, w, contents, &base)) {
             Some(row) => row.4.push(*h),
-            None => rows.push((room, w.clone(), drop.clone(), base, vec![*h])),
+            None => rows.push((room, w.clone(), contents.clone(), base, vec![*h])),
         }
     }
     for (area, mut v) in by_area {
         v.sort_by(|a, b| (a.0, &a.1, a.4[0]).cmp(&(b.0, &b.1, b.4[0])));
-        for (i, (room, w, drop, _, hs)) in v.into_iter().enumerate() {
-            let content = if drop.is_empty() {
-                "empty".to_string()
-            } else {
-                names.text(&drop).map(String::from).unwrap_or_else(|| {
+        for (i, (room, w, contents, _, hs)) in v.into_iter().enumerate() {
+            let content = match contents {
+                ChestContents::DampeRaceReward => "Dampé's race reward".to_string(),
+                ChestContents::Item(drop) if drop.is_empty() => "empty".to_string(),
+                ChestContents::Item(drop) => names.text(&drop).map(String::from).unwrap_or_else(|| {
                     humanize(drop.strip_prefix("TBox_").or_else(|| drop.strip_prefix("Item_")).unwrap_or(&drop))
-                })
+                }),
             };
             let flags: Vec<u32> = hs.iter().filter_map(|h| gd.find(&format!("IsTreasureBoxOpen.{h}"))).collect();
             out.entry("chests").or_default().push(Entry {
