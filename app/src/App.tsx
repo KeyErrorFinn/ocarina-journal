@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { invoke, isRemote, listen, onLink, onNeedPairing } from "./ipc";
 import { EMPTY, TILES, type LiveState } from "./model";
 import { withEras } from "./eraOverrides";
@@ -16,7 +16,7 @@ import { Home } from "./screens/Home";
 import { Today } from "./screens/Today";
 import { Journey } from "./screens/Journey";
 import { MapScreen } from "./screens/MapScreen";
-import { Rumors } from "./screens/Rumors";
+import { DEFAULT_RUMOR_VIEW, Rumors } from "./screens/Rumors";
 import { Hall } from "./screens/Hall";
 import { Compare } from "./screens/Compare";
 import { Tapestry } from "./screens/Tapestry";
@@ -33,6 +33,8 @@ export function App() {
   const [rep, setRep] = useState<ReportFile | null>(null);
   // `#today`, `#map:KokiriForest`, `#ocarina:Saria's Song` open a screen directly (handy for review).
   const [route, setRoute] = useState<string>(() => decodeURIComponent(location.hash.slice(1)) || "home");
+  const listScroll = useRef<Record<string, number>>({});
+  const [rumorView, setRumorView] = useState(DEFAULT_RUMOR_VIEW);
   const [seen, setSeen] = useShared<Record<string, string>>("home.seen", {});
   // The newer version the player already said "not now" to, until the next start.
   const [laterFor, setLaterFor] = useState<string | null>(null);
@@ -139,10 +141,10 @@ export function App() {
       body = <MapScreen report={report} game={game} connected={s.connected} onHome={home} start={arg} />;
       break;
     case "rumors":
-      body = <Rumors report={report} game={game} onHome={home} openSong={(n) => setRoute(`ocarina:${n}`)} />;
+      body = <Rumors game={game} onHome={home} scrollPositions={listScroll} view={rumorView} setView={setRumorView} />;
       break;
     case "foes":
-      body = <Hall report={report} entries={s.journal.entries} onHome={home} />;
+      body = <Hall report={report} entries={s.journal.entries} onHome={home} scrollPositions={listScroll} />;
       break;
     case "today":
       body = <Today onHome={home} s={s} report={report} />;

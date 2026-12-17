@@ -65,6 +65,17 @@ conservatively treated as adapted GPL-3.0-or-later work, with attribution and so
 
 ## Kill counters and the daily stats
 
+On Longshot 3.2.0 [V], the Guay flock leader and Big Stalchild each share the regular enemy's statue unlock. This was
+checked against `Presence.FlagName` in `EnemyMuseum`. Both variants also inherit the regular enemy's `EnemyCommonParam`,
+whose `DefeatedNumGameDataHash` targets the regular counter and whose `IsIncrementDefeatedNumOnDeath` is enabled [V].
+In six saves, the regular counters were positive and both variant counters were zero. The report matched the raw
+counters in each save [V]. A variant defeat is therefore expected to count with its regular enemy [I], and the exact
+change on a field kill still needs before-and-after gameplay verification [U]. Hall of Foes groups each pair in one
+row and shows any separate count the save records.
+
+The white and black Iron Knuckles are inside Ganon's Castle, and the silver and Nabooru variants are in the Spirit
+Temple [V, checked against their battle placements]. Each has its own defeat counter.
+
 `DefeatedEnemyNum.<enemy gyaml>` (Int) is a real per-enemy kill count, not just a defeated flag. The report now carries it
 as `count`, and My Journey has a "Foe Slayer" medal on the total (tiers 100, 300, 500 and 1,000, the thresholds seen in a
 walkthrough of the original app; this app's own medal). The counters behind Today's Record (grass cut, pots, jumps, rolls,

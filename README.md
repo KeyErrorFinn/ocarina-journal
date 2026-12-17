@@ -69,7 +69,7 @@ title bar (see [Settings](#settings)):
 |---|---|
 | **Map** | The game's own world, area and dungeon-floor maps (read from your game folder), with a Child/Adult switch, era-specific collectible counts where known, exits, floors, and Link live. Unspecified-era items stay visible. An optional layer marks the ten magic bean soil spots and draws the route of each bean ride |
 | **Rumor Hunt** | Rumours about landmarks in your own game (gossip stones, grottos, cows, frogs and more): go there with the bridge on and tap Found! for points, then spend them on ocarinas |
-| **Hall of Foes** | Enemies and bosses defeated, kill counts, Hall rematch records and the three trials, locked until the save opens the Hall |
+| **Hall of Foes** | Enemy and boss defeat counts, rematch records and three trials, locked until the save opens the Hall. Iron Knuckles show variant and location, and swarm variants have counts in the regular foe's details. |
 | **Today's Journal** | What each save gained today (works without the bridge, even with the app closed), plus a live timeline and stats with the bridge on |
 | **My Journey** | Medals up to Master, your picture, and what you are known for |
 | **Slot Compare** | Your save slots side by side |
