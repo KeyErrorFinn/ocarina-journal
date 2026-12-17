@@ -6,6 +6,15 @@ that changes what players see.
 
 ## Unreleased
 
+## 1.5.4 - 2026-12-17
+
+- **Scrollbars and remembered position.** Scrollable pages show a bronze thumb over a transparent track. Hall of Foes
+  and Rumor Hunt pick up where you left off when you return from Home or a detail page.
+- **Iron Knuckle names and locations.** Hall of Foes distinguishes the four variants and shows where to find them,
+  including before the save records a defeat.
+- **Swarm variants in Hall of Foes.** The Guay flock leader and Big Stalchild appear with the regular foes. Their details
+  show a separate defeat count when the save records one.
+
 ## 1.5.3 - 2026-12-09
 
 - **Fixed the Adult Graveyard chest count.** Dampé's race uses one finish-line chest with several possible rewards.

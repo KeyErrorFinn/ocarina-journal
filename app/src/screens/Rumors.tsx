@@ -1,13 +1,14 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type RefObject } from "react";
 import { Bar, Header, RefreshBtn, Tabs } from "../components/chrome";
 import { SpotCrop } from "../components/MapCrop";
 import { useShared } from "../store";
-import { prettyArea, type Report } from "../report";
+import { prettyArea } from "../report";
 import { useMapIndex } from "../maps";
 import { useLore } from "../lore";
 import { REWARDS, rewardArt, useOwned } from "../data/rewards";
 import type { Game } from "../model";
 import { distance, LANDMARK, useLandmarks, type Landmark } from "../landmarks";
+import { useListScroll } from "../listScroll";
 
 const TABS = ["Quests", "Rewards"] as const;
 const SORTS = ["Number", "Nearest", "Not found", "Found"] as const;
@@ -16,23 +17,36 @@ const WARM = 30; // metres: "nearby"
 const PAGE = 24; // cards drawn at a time: each is a crop of a large map picture
 const KINDS = LANDMARK;
 type Rumor = Landmark;
+type RumorView = { tab: (typeof TABS)[number]; sort: (typeof SORTS)[number]; more: number };
+export const DEFAULT_RUMOR_VIEW: RumorView = { tab: "Quests", sort: "Number", more: PAGE };
 
 /** A painting of each kind of place, drawn for this app (src/assets/rumors); the map is the fallback. */
 const CARDS = import.meta.glob<string>("../assets/rumors/*.webp", { eager: true, import: "default" });
 const cardArt = (kind: string): string | undefined => CARDS[`../assets/rumors/card_${kind}.webp`];
 
-export function Rumors({ game, onHome }: { report: Report | null; game: Game | null; onHome: () => void; openSong?: (s: string) => void }) {
+export function Rumors({
+  game,
+  onHome,
+  scrollPositions,
+  view,
+  setView,
+}: {
+  game: Game | null;
+  onHome: () => void;
+  scrollPositions: RefObject<Record<string, number>>;
+  view: RumorView;
+  setView: (view: RumorView) => void;
+}) {
   const rumors = useLandmarks();
   const idx = useMapIndex();
   const lore = useLore();
-  const [tab, setTab] = useState<(typeof TABS)[number]>("Quests");
-  const [sort, setSort] = useState<(typeof SORTS)[number]>("Number");
+  const { tab, sort, more } = view;
+  const listRef = useListScroll(scrollPositions, `rumors/${tab}`);
   const [found, setFound] = useShared<Record<string, number>>("gossip.found", {});
   const [helped, setHelped] = useShared<Record<string, true>>("gossip.helped", {});
   const [owned, buy, spent] = useOwned();
   const [open, setOpen] = useState<string | null>(null);
   const [cheer, setCheer] = useState<Rumor | null>(null);
-  const [more, setMore] = useState(PAGE);
 
   // Numbered taking each kind in turn (a stone, a grotto, a cow, ...), so the list mixes them rather than opening on
   // one kind's dozens of places.
@@ -81,7 +95,7 @@ export function Rumors({ game, onHome }: { report: Report | null; game: Game | n
     return (
       <>
         <Header title={k.name} left="back" onLeft={() => setOpen(null)} sub={`Rumor ${String(number.get(r.id)).padStart(3, "0")}`} />
-        <div className="scroll grain gq-detail">
+        <div key={r.id} className="scroll grain gq-detail">
           <div className="gq-points">
             +{k.points}
             <small>P</small>
@@ -125,8 +139,8 @@ export function Rumors({ game, onHome }: { report: Report | null; game: Game | n
         right={<RefreshBtn />}
         help="Rumours about places in your own game: gossip stones, hidden grottos, cows, the owl's perches and more, read from your game's maps. Go there with the bridge on and tap Found! to earn points, then spend them on rewards. The places come from the game files; the rumours, points and rewards are this app's own."
       />
-      <Tabs tabs={TABS} value={tab} onChange={setTab} />
-      <div className="scroll grain rumor-bg" style={{ paddingBottom: "5.4em" }}>
+      <Tabs tabs={TABS} value={tab} onChange={(tab) => setView({ ...view, tab })} />
+      <div key={tab} ref={rumors && idx ? listRef : null} className="scroll grain rumor-bg" style={{ paddingBottom: "5.4em" }}>
         {rumors === undefined ? (
           <p className="empty">Reading rumours from your game...</p>
         ) : rumors === null || !idx ? (
@@ -137,7 +151,7 @@ export function Rumors({ game, onHome }: { report: Report | null; game: Game | n
               <span className="small muted">
                 {Object.keys(found).filter((id) => number.has(id)).length}/{list.length} Completed
               </span>
-              <select className="gq-sort" value={sort} onChange={(e) => setSort(e.target.value as typeof sort)} aria-label="Sort">
+              <select className="gq-sort" value={sort} onChange={(e) => setView({ ...view, sort: e.target.value as typeof sort })} aria-label="Sort">
                 {SORTS.map((s) => (
                   <option key={s}>{s}</option>
                 ))}
@@ -169,7 +183,7 @@ export function Rumors({ game, onHome }: { report: Report | null; game: Game | n
               ))}
             </div>
             {shown.length > more && (
-              <button className="btn ghost block" onClick={() => setMore(more + PAGE)}>
+              <button className="btn ghost block" onClick={() => setView({ ...view, more: more + PAGE })}>
                 Show more ({shown.length - more} left)
               </button>
             )}
