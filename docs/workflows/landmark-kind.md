@@ -9,8 +9,8 @@ Landmarks are actors placed in the game's field maps, read at runtime by `crates
 2. **Test:** update the kinds listed in `finds_landmarks_for_rumours` in `crates/oj-gamedata/tests/maps.rs` and run it
    with `OJ_TEST_GAME`.
 3. **App:** add the kind to `LandKind`, `LAND_KINDS` and `LANDMARK` in `app/src/landmarks.ts` (name, plural,
-   points and the rumour's wording, in your own words), and its default in `MAP_DEFAULTS.marks` in
-   `app/src/screens/MapScreen.tsx`.
+   points and the rumour's wording, in your own words). Add it to `ALL_OFF.marks` and `ALL_ON.marks` in
+   `app/src/screens/map/prefs.ts`. `MAP_DEFAULTS` starts with `ALL_OFF`, and the filter sheet uses both presets.
 4. **Art (optional):** a map marker `app/src/assets/markers/mk_<name>.webp` and `mk_<name>_done.webp`, mapped in
    `MARK_OF` in `app/src/components/art.tsx`, and a card `app/src/assets/rumors/card_<kind>.webp`. Original art only.
 5. **Docs:** the landmark list and count in `docs/research/GAME_MAPS.md`.

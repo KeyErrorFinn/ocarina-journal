@@ -77,6 +77,7 @@ fn on_profile(game: &std::path::Path, exe: &std::path::Path, profile: &std::path
             cmd
         }
     };
+    platform::leave_appimage(&mut cmd);
     cmd.env("HOS_MODS", profile.join("mods"));
     cmd
 }
@@ -133,7 +134,7 @@ pub(crate) fn apply_enable_bridge(state: State<'_, Shared>, confirm: bool) -> Re
 
 /// Starts Longshot with the control bridge on, using the player's own saves. Needs `confirm: true` from the UI.
 #[tauri::command]
-pub(crate) fn launch_game(state: State<'_, Shared>, confirm: bool) -> Result<String, String> {
+pub(crate) async fn launch_game(state: State<'_, Shared>, confirm: bool) -> Result<String, String> {
     if !confirm {
         return Err("not confirmed".into());
     }
@@ -143,15 +144,6 @@ pub(crate) fn launch_game(state: State<'_, Shared>, confirm: bool) -> Result<Str
     let known = state.0.lock().unwrap().game_dir.clone();
     let dir = find_game_dir(known.as_deref()).ok_or("The game folder was not found.")?;
     let exe = platform::game_binary(&dir);
-    let builder = builder_of(&dir, &exe);
-    if builder.is_none() {
-        if !exe.is_file() {
-            return Err(format!("{} does not exist.", exe.display()));
-        }
-        if platform::needs_builder(&exe) {
-            return Err("This Longshot build is started by its launcher, which the app didn't find. Start it from the Longshot launcher.".into());
-        }
-    }
     let endpoint = pipe_name();
     #[cfg(unix)]
     {
@@ -160,6 +152,44 @@ pub(crate) fn launch_game(state: State<'_, Shared>, confirm: bool) -> Result<Str
             return Err(
                 "Set OJ_PIPE to a short absolute socket path in a private folder you own, then restart the app.".into(),
             );
+        }
+    }
+    if cfg!(target_os = "linux") && exe.is_file() && platform::needs_builder(&exe) {
+        if let Some(path) = crate::settings::get_linux_launcher() {
+            let path = std::path::Path::new(&path);
+            platform::check_launcher_appimage(path)?;
+            let command = platform::launcher_appimage_command(path, &dir, &endpoint);
+            let mut child = tokio::process::Command::from(command)
+                .spawn()
+                .map_err(|e| format!("Could not start the Longshot Launcher AppImage: {e}"))?;
+            match tokio::time::timeout(std::time::Duration::from_secs(2), child.wait()).await {
+                Ok(Ok(status)) if !status.success() => {
+                    return Err(format!(
+                        "The Longshot Launcher exited with {status}. Open it directly to check the game build."
+                    ));
+                }
+                Ok(result) => {
+                    result.map_err(|e| format!("Could not check the Longshot Launcher: {e}"))?;
+                }
+                Err(_) => {
+                    tokio::spawn(async move {
+                        let _ = child.wait().await;
+                    });
+                }
+            }
+            return Ok("Longshot Launcher is starting the game with the bridge on.".into());
+        }
+    }
+    if builder_of(&dir, &exe).is_none() {
+        if !exe.is_file() {
+            return Err(format!("{} does not exist.", exe.display()));
+        }
+        if platform::needs_builder(&exe) {
+            return Err(if cfg!(target_os = "linux") {
+                "Choose your Longshot Launcher AppImage under Settings → Game folder, then try again.".into()
+            } else {
+                "This Longshot build is started by its launcher, which the app didn't find. Start it from the Longshot launcher.".into()
+            });
         }
     }
     // Without --user a directly started game makes a new empty save folder inside the game folder.
@@ -171,6 +201,7 @@ pub(crate) fn launch_game(state: State<'_, Shared>, confirm: bool) -> Result<Str
         return Ok("Longshot is starting with the bridge on.".into());
     }
     let mut cmd = std::process::Command::new(&exe);
+    platform::leave_appimage(&mut cmd);
     cmd.current_dir(&dir).env("HOS_CONTROL", endpoint);
     let user = match saves {
         Some(d) => Some(oj_savefile::data_dir_of(&d).ok_or(

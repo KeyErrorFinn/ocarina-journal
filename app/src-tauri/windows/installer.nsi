@@ -450,6 +450,10 @@ Var AppStartMenuFolder
 !define MUI_FINISHPAGE_RUN
 !define MUI_FINISHPAGE_RUN_FUNCTION RunMainBinary
 !define MUI_PAGE_CUSTOMFUNCTION_PRE SkipIfPassive
+; OJ: hook point from Tauri CLI 2.13.0, used by installer-update.nsh.
+!ifmacrodef NSIS_HOOK_PREFINISHPAGE
+  !insertmacro NSIS_HOOK_PREFINISHPAGE
+!endif
 !insertmacro MUI_PAGE_FINISH
 
 Function RunMainBinary

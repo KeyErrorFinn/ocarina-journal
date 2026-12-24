@@ -16,6 +16,7 @@ use tauri::{AppHandle, Manager};
 pub(crate) struct Settings {
     pub(crate) save_dir: Option<String>,
     pub(crate) game_dir: Option<String>,
+    pub(crate) linux_launcher: Option<String>,
     /// Look for a newer release when the app starts. On unless the player switches it off.
     pub(crate) auto_update_check: bool,
     /// The second screen was on when the app last ran, so it starts again. Off until the player turns it on.
@@ -26,7 +27,14 @@ pub(crate) struct Settings {
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { save_dir: None, game_dir: None, auto_update_check: true, remote: false, remote_lan: false }
+        Self {
+            save_dir: None,
+            game_dir: None,
+            linux_launcher: None,
+            auto_update_check: true,
+            remote: false,
+            remote_lan: false,
+        }
     }
 }
 
@@ -49,8 +57,46 @@ pub(crate) fn persist_settings() {
     let save_dir = chosen_save_dir().lock().unwrap().as_ref().map(|p| p.display().to_string());
     let (remote, remote_lan) = *remote_choice().lock().unwrap();
     let game_dir = chosen_game_dir().lock().unwrap().as_ref().map(|p| p.display().to_string());
+    let linux_launcher = chosen_linux_launcher().lock().unwrap().clone();
     let auto_update_check = auto_update_check().load(Ordering::Relaxed);
-    store_json("settings.json", &Settings { save_dir, game_dir, auto_update_check, remote, remote_lan });
+    store_json(
+        "settings.json",
+        &Settings { save_dir, game_dir, linux_launcher, auto_update_check, remote, remote_lan },
+    );
+}
+
+pub(crate) fn chosen_linux_launcher() -> &'static Mutex<Option<String>> {
+    static CHOSEN: std::sync::OnceLock<Mutex<Option<String>>> = std::sync::OnceLock::new();
+    CHOSEN.get_or_init(|| Mutex::new(load_json::<Settings>("settings.json").linux_launcher))
+}
+
+#[tauri::command]
+pub(crate) fn get_linux_launcher() -> Option<String> {
+    chosen_linux_launcher().lock().unwrap().clone()
+}
+
+/// Return the saved choice, including when the player cancels the picker.
+#[tauri::command]
+pub(crate) async fn choose_linux_launcher(app: AppHandle, clear: bool) -> Result<Option<String>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    if !cfg!(target_os = "linux") {
+        return Err("The Launcher AppImage setting is available on Linux.".into());
+    }
+    let chosen = if clear {
+        None
+    } else {
+        let prior = get_linux_launcher();
+        let mut dialog = app.dialog().file().set_title("Choose the Longshot Launcher AppImage");
+        if let Some(folder) = prior.as_deref().and_then(|p| std::path::Path::new(p).parent()) {
+            dialog = dialog.set_directory(folder);
+        }
+        let Some(path) = dialog.blocking_pick_file().and_then(|p| p.into_path().ok()) else { return Ok(prior) };
+        crate::platform::check_launcher_appimage(&path)?;
+        Some(path.to_str().ok_or("The AppImage path must be valid UTF-8.")?.to_owned())
+    };
+    *chosen_linux_launcher().lock().unwrap() = chosen.clone();
+    persist_settings();
+    Ok(chosen)
 }
 
 pub(crate) fn chosen_save_dir() -> &'static Mutex<Option<std::path::PathBuf>> {

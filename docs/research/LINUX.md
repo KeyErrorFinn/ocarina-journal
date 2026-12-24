@@ -31,13 +31,21 @@ report) on both platforms.
   `$XDG_DATA_HOME/ocarina-journal` or `~/.local/share/ocarina-journal`, created with mode 0700 (and set to 0700
   if it already existed). **[I]** This satisfies the folder rule above; it has not been run against a live Linux
   game by this project.
-- **Start game** (the Home screen's consented action) starts `bin/longshot` with `HOS_CONTROL=<that socket>` for
-  that launch only, and passes `--user <Longshot's data folder>` so a directly started game uses the normal saves
-  rather than making a new empty save folder. It refuses a socket path that is not absolute or
+- **Start game** sets `HOS_CONTROL=<that socket>` for that launch only. Older builds start directly with
+  `--user <Longshot's data folder>` for their usual saves. The app refuses a socket path that is not absolute or
   does not fit a Unix socket address (under 108 bytes); `OJ_PIPE` overrides the path.
-- **No persistent switch on Linux.** On Windows the app can add `HOS_CONTROL` to `longshot_env.txt` after a
-  preview and a backup. **[U]** Whether Longshot reads an equivalent file on Linux is not established, so the
-  Linux app does not offer to edit one; it offers Start game, or the player sets `HOS_CONTROL` themselves.
+- **[V]** Longshot Launcher v1.0.0-rc.6 and v1.3.1 accept `--play <build folder>` and carry `HOS_CONTROL` through to the
+  game. Checked `Core/CommandLine.cs` and `Core/MakeGameCommand.cs` in both tags. With an AppImage selected in
+  **Settings → Game folder**, the Journal uses this command for newer builds that require a builder. The launcher
+  chooses its own save location. A full test with a running Linux game remains [U].
+- **[V]** The app's own AppImage sets `LD_LIBRARY_PATH`, `PATH`, `XDG_DATA_DIRS`, `PYTHONHOME` and several GTK variables
+  to folders inside itself (read from `AppRun`, `AppRun.wrapped` and the GTK hook in the published 1.5.4 AppImage).
+  Programs it starts would inherit them, so Start game removes those entries first. **[U]** Whether they stopped
+  the launcher or game from starting has not been tested.
+- **[V]** Longshot v3.2.0 reads `longshot_env.txt` on Linux before opening its window. Its default file parser
+  rejects values containing path separators, including the absolute socket path Ocarina Journal uses for
+  `HOS_CONTROL`. Checked `load_longshot_env` and `env_line_allowed` in [Longshot's v3.2.0 source](https://git.magicbean.dev/MagicBeanDev/Longshot/src/tag/v3.2.0/host/hos_main.c).
+  The Linux app sets `HOS_CONTROL` in the environment when you choose Start game.
 - The bridge client (`crates/oj-bridge`) opens a `UnixStream` on Linux. A test serves the fixture on a real
   Unix socket (`talks_to_a_real_unix_socket`) and runs on Linux in CI.
 

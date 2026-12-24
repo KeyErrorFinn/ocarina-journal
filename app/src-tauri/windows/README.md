@@ -12,6 +12,14 @@ directory pages, leaves shortcuts and app data in place, and overwrites the appl
 The same installed-app registry key is updated. `allowDowngrades: false` also applies to interactive updates.
 Fresh installs retain Tauri's normal directory selection and prerequisite handling.
 
+`../installer-update.nsh` (set as `installerHooks`) makes a newer setup that somebody double-clicked ask one "Update?"
+question, show only the progress bar and open the app again. It runs from `NSIS_HOOK_PREFINISHPAGE`, which upstream
+added in Tauri CLI 2.13.0 and this template carries as an `OJ` change. First installs, the same version, and setups
+started with `/P`, `/UPDATE` or `/S` do not ask.
+
+The template is still based on 2.12.6 and is built with CLI 2.13.1, which keeps `utils.nsh` and
+`additional_plugins_path` for templates written for the older layout.
+
 Keep the product name, publisher, application identifier and current-user install mode stable across releases.
 The version belongs in package metadata, not the installation directory or product name. No MSI has shipped;
 the inherited WiX migration path is not part of the supported upgrade contract.
@@ -24,4 +32,5 @@ Windows account or with a test-only product identity. Put a sentinel in the inst
 and replace the old test uninstaller with a failing sentinel program: an upgrade must never invoke it. Also
 check that a conflicting `/D` cannot create a second installation, that Installed apps has one entry at the new
 version, and that the installed executable matches the release. Test silent and passive modes; inspect the
-interactive flow separately. Never use a player's real installation or saves as test fixtures.
+interactive flow separately, including Cancel (nothing changes) and OK with the app open (it opens again once).
+Never use a player's real installation or saves as test fixtures.

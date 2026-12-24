@@ -5,7 +5,7 @@
 [![CI](https://github.com/KeyErrorFinn/ocarina-journal/actions/workflows/ci.yml/badge.svg)](https://github.com/KeyErrorFinn/ocarina-journal/actions/workflows/ci.yml)
 [![Licence: GPL-3.0-or-later](https://img.shields.io/badge/licence-GPL--3.0--or--later-blue)](LICENSE)
 [![Latest release](https://img.shields.io/github/v/release/KeyErrorFinn/ocarina-journal?include_prereleases)](https://github.com/KeyErrorFinn/ocarina-journal/releases)
-[![Downloads](https://img.shields.io/github/downloads/KeyErrorFinn/ocarina-journal/total?label=downloads)](https://github.com/KeyErrorFinn/ocarina-journal/releases)
+[![Release file downloads](https://img.shields.io/github/downloads/KeyErrorFinn/ocarina-journal/total?label=release%20file%20downloads)](https://github.com/KeyErrorFinn/ocarina-journal/releases)
 [![Contributors](https://img.shields.io/github/contributors/KeyErrorFinn/ocarina-journal)](https://github.com/KeyErrorFinn/ocarina-journal/graphs/contributors)
 
 [Contributing](CONTRIBUTING.md) · [Common contribution guides](docs/workflows/README.md) ·
@@ -20,11 +20,6 @@ it can show the same journal on your phone, tablet or a second monitor (see [Sec
 > **Not affiliated with, endorsed by, or connected to Nintendo or the Longshot project.**
 > Ocarina Journal contains no game files, keys, Nintendo assets or Nintendo source code. All artwork in the
 > app is original. "Zelda", "Ocarina of Time" and related names belong to Nintendo.
-
-**Status: 1.5.3.** The Windows app (first released as 1.0.0) runs and reads real saves. The Linux build is new in
-1.1.0: CI builds it and starts it in a virtual display, but it hasn't yet been run against a live Linux Longshot
-game, so treat Linux as an early release (see [`docs/research/LINUX.md`](docs/research/LINUX.md)). Expect rough
-edges, and see [Known gaps](#known-gaps) for what is still unverified.
 
 ## See it in action
 
@@ -191,10 +186,11 @@ from source below.
 
 ### Windows
 
-The Windows x64 installer installs for the current Windows user and requires WebView2. To update, close Ocarina
-Journal and run the new `-setup.exe`. It updates the existing installation in the same folder, preserves your
-settings and journal data, and keeps one entry in Windows Installed apps. You do not need to uninstall first.
-Running the same version repairs it. New installers reject downgrades.
+The Windows x64 installer installs for the current Windows user and requires WebView2. To update, run the new
+`-setup.exe` and choose OK when it asks to update. It closes Ocarina Journal if it is open, updates it in the same
+folder and opens the new version. Your settings, journal data and shortcuts are kept, with one entry in Windows
+Installed apps. You do not need to uninstall first. Running the same version repairs it. New installers reject
+downgrades.
 
 ### Linux
 
@@ -219,9 +215,9 @@ still unverified are in [`docs/research/LINUX.md`](docs/research/LINUX.md)):
 | Your saves | `~/.local/share/longshot`, including each launcher profile's saves; of several, the ones played last (`OJ_SAVE_DIR` selects one user folder) |
 | This app's own data (journal, save log) | `~/.local/share/ocarina-journal` (private, mode 0700) |
 
-For live mode, use **Start game** on the Home screen: it starts `bin/longshot` with the bridge on at a private Unix
-socket inside this app's data folder, for that launch only. The persistent "turn the bridge on" switch is Windows
-only. To start Longshot yourself with the bridge on, set `HOS_CONTROL` to the same socket path
+For live mode, use **Start game** on the Home screen. It turns on the bridge at a private Unix socket for that
+launch. If your build needs the launcher, choose your **Longshot Launcher AppImage** in **Settings → Game folder**
+first. To start Longshot yourself with the bridge on, set `HOS_CONTROL` to the same socket path
 (`OJ_PIPE` changes the path; it must be absolute and short, in a folder only you can write to).
 
 ## Build and run
@@ -273,37 +269,6 @@ cargo test --workspace
 The game-data integration tests skip silently unless you set `OJ_TEST_GAME` to your own install's folder
 holding `romfs`. The golden comparison also needs `OJ_TEST_SAVE` and `OJ_TEST_GOLDEN`. Other live tests use
 `OJ_TEST_REAL=1`; see [Contributing](CONTRIBUTING.md#tests-that-need-the-game) and each test's header.
-
-## Known gaps
-
-Honesty about what hasn't been confirmed is part of this project. Open items:
-
-- **Hall record times**: the unit of the saved best time is assumed to be 60 frames per second. No save with a
-  recorded rematch has been checked yet.
-- **Map details**: the Water Temple's water level and dungeon room states aren't read yet; the map shows the first
-  of each (see `docs/research/GAME_MAPS.md`).
-- **Tapestry states**: when the game shows a section as a silhouette rather than empty is our reading (once its
-  quest has started), and the bottom band is assumed to appear when Ganon is defeated. Neither has been checked
-  against the game (see `docs/research/GAME_MAPS.md`).
-- **Daily stat counters** (grass cut, jumps, and similar): no matching save flags were found, so Today's
-  Journal doesn't show them.
-- **Starting the game from the journal**: on a newer launcher's profile it goes through the version's `Longshot.exe`
-  with the profile's mods; on older installs the game is started directly with `--user <your Longshot data folder>`.
-  Launcher settings that aren't kept with the profile (such as Gamescope on Linux) aren't applied.
-- **Linux**: the Linux app has been built and started in a virtual display by CI, and its bridge client is tested
-  against a real Unix socket, but it hasn't been run against a live Linux Longshot game. Wayland behaviour and
-  distributions other than Ubuntu are untested. Whether Longshot reads an environment file on Linux (so the app
-  could offer a persistent bridge switch there) isn't established.
-- **Second screen on Linux and macOS**: the second screen is built for all platforms but has only been run on Windows.
-  Browsers only offer a real "install" on secure (`https`) pages, which a home-network address isn't, so Add to home
-  screen is usually a shortcut made by hand, and a home-screen app may need to pair again (it can keep its own
-  cookies).
-- **Screenshots in the timeline**: not available; capturing the game would need a write-capable command
-  with its own consent step.
-- **Online features**: global comparison, leaderboards and amiibo depend on Nintendo's services or the console
-  and are not possible here.
-
-See `docs/research/RISKS_AND_LIMITATIONS.md` and `docs/research/IN_APP_NAME_READER.md` for the details.
 
 ## Help wanted
 
@@ -359,7 +324,7 @@ contributions too; if you helped without a commit, open an issue or discussion a
 <a href="https://github.com/KeyErrorFinn/ocarina-journal/releases">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/KeyErrorFinn/ocarina-journal/metrics/downloads-dark.svg">
-    <img src="https://raw.githubusercontent.com/KeyErrorFinn/ocarina-journal/metrics/downloads.svg" width="400" alt="Download history chart">
+    <img src="https://raw.githubusercontent.com/KeyErrorFinn/ocarina-journal/metrics/downloads.svg" width="400" alt="Package downloads over time">
   </picture>
 </a>
 </p>

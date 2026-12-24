@@ -9,7 +9,19 @@ import { emPx, GROUP_STEP, spreadMarkers } from "../../markerSpread";
 import { LAND_KINDS, LANDMARK, useLandmarks } from "../../landmarks";
 import { useShared } from "../../store";
 import { areaRows, entriesFor, inEra, otherEraNeeded, reportForEra, MAP_KINDS, pct, prettyArea, type Report } from "../../report";
-import { isMapImageReady, prepareMapImage, floorOf, inWalk, placeAt, preloadMapSources, project, useMapImage, useMapIndex, type MapPlace } from "../../maps";
+import {
+  isMapImageReady,
+  prepareMapImage,
+  floorOf,
+  inWalk,
+  placeAt,
+  preloadMapSources,
+  project,
+  useMapImage,
+  useMapIndex,
+  type MapFloorVariant,
+  type MapPlace,
+} from "../../maps";
 import { Era, Prefs, MAP_DEFAULTS, startingLayer } from "./prefs";
 import { Paper, PanZoom } from "./PanZoom";
 import type { Game } from "../../model";
@@ -27,6 +39,13 @@ function Counts({ kinds }: { kinds: AreaRow["kinds"] }) {
       ))}
     </span>
   );
+}
+
+function floorViewLabel({ waterLevel, roomState }: MapFloorVariant) {
+  const label = [];
+  if (waterLevel !== null) label.push(`Water level ${waterLevel}`);
+  if (roomState !== null) label.push(`Layout ${roomState + 1}`);
+  return label.join(" · ") || "Default layout";
 }
 
 export function AreaMap(props: {
@@ -81,6 +100,9 @@ export function AreaMap(props: {
   const both = areaRows(report).find((r) => r.area === area) ?? blank;
   const floors = place?.floors ?? [];
   const [floor, setFloor] = useState(firstLayer.floor);
+  const [view, setView] = useState<string>();
+  const floorViews = floors[floor]?.variants ?? [];
+  const floorView = floorViews.find((v) => v.image === view) ?? floorViews[0];
   const [layerBusy, setLayerBusy] = useState(false);
   const [layerError, setLayerError] = useState(false);
   const layerRequest = useRef(0);
@@ -90,9 +112,9 @@ export function AreaMap(props: {
     },
     [],
   );
-  async function pickLayer(nextEra: Era, nextFloor: number) {
+  async function pickLayer(nextEra: Era, nextFloor: number, nextView?: MapFloorVariant) {
     const ticket = ++layerRequest.current;
-    const image = place ? (place.dungeon ? floors[nextFloor]?.image : place[nextEra]?.image) : null;
+    const image = place ? (place.dungeon ? (nextView?.image ?? floors[nextFloor]?.image) : place[nextEra]?.image) : null;
     setLayerError(false);
     if (image && !isMapImageReady(image)) {
       setLayerBusy(true);
@@ -110,10 +132,15 @@ export function AreaMap(props: {
     setLayerBusy(false);
     setEra(nextEra);
     setFloor(nextFloor);
+    setView(nextView?.image);
     if (nextEra !== era) setPrefs({ ...prefs, era: nextEra });
   }
-  const pickEra = (next: Era) => void pickLayer(next, floor);
-  const imageName = place ? (place.dungeon ? floors[floor]?.image : place[era]?.image) : null;
+  const pickEra = (next: Era) => void pickLayer(next, floor, floorView);
+  function pickFloor(next: number) {
+    const sameLevel = floors[next]?.variants?.find((v) => v.waterLevel !== null && v.waterLevel === floorView?.waterLevel);
+    void pickLayer(era, next, next === floor ? floorView : sameLevel);
+  }
+  const imageName = place ? (place.dungeon ? (floorView?.image ?? floors[floor]?.image) : place[era]?.image) : null;
   const img = useMapImage(imageName);
   const usePicture = !!(place && imageName);
   const aspect = img ? img.h / img.w : 0.72;
@@ -347,13 +374,9 @@ export function AreaMap(props: {
       {usePicture ? (
         <>
           {/* (the key says whether Link is in this area, not whether he is drawn: he is hidden on the other age's picture,
-              and switching ages must not move the map) */}
-          <PanZoom
-            aspect={aspect}
-            cover={1.7}
-            focus={link ? { x: link.left / 100, y: link.top / 100 } : centre}
-            focusKey={`${area}:${floor}:${here && !!game?.pos}`}
-          >
+              and switching ages must not move the map. The floor is left out too: every floor's picture covers the same
+              ground, so going up or down keeps the same spot in view) */}
+          <PanZoom aspect={aspect} cover={1.7} focus={link ? { x: link.left / 100, y: link.top / 100 } : centre} focusKey={`${area}:${here && !!game?.pos}`}>
             {(_zoom, view) => (img ? layer(view.px) : null)}
           </PanZoom>
           {!img && (
@@ -396,12 +419,32 @@ export function AreaMap(props: {
               </p>
             </div>
           )}
+          {floorViews.length > 1 && (
+            <select
+              className="floor-view"
+              aria-label="Floor map view"
+              value={floorView.image}
+              onChange={(e) =>
+                void pickLayer(
+                  era,
+                  floor,
+                  floorViews.find((v) => v.image === e.target.value),
+                )
+              }
+            >
+              {floorViews.map((v) => (
+                <option key={v.image} value={v.image}>
+                  {floorViewLabel(v)}
+                </option>
+              ))}
+            </select>
+          )}
         </div>
       )}
       {usePicture && place!.dungeon && floors.length > 1 && (
         <div className="floor-tabs">
           {[...floors.keys()].reverse().map((k) => (
-            <button key={k} className={k === floor ? "on" : ""} onClick={() => void pickLayer(era, k)} disabled={!floors[k].image}>
+            <button key={k} className={k === floor ? "on" : ""} onClick={() => pickFloor(k)} disabled={!floors[k].image}>
               {floors[k].name}
               {openOn(k) && <i />}
               {here && game?.pos && floorOf(place!, game.pos[1]) === k && <b className="here" aria-label="Link is here" />}

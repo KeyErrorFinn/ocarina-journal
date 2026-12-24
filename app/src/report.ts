@@ -37,19 +37,22 @@ export interface RepHall {
   id: string;
   label: string;
   recorded: boolean;
-  /** The game's BestTimeFrame float. The unit is unverified (see HALL_FPS). */
+  /** The game's BestTimeFrame float, in frames (see HALL_FPS). */
   best_frames: number | null;
   other: number | null;
 }
 
-/** Frames per second assumed for BestTimeFrame. **Unverified**: no save on hand held a record to check. */
+/** Frames per second of BestTimeFrame. Checked against the game's own times for rematches and all three trials [V]. */
 export const HALL_FPS = 60;
 
-export function hallTime(h: RepHall | undefined): string | null {
+/** A recorded time as the game shows it (`01:12.10`) and in words (`1m 12s 100ms`). The game cuts off what is below a
+ *  hundredth of a second instead of rounding [V]. */
+export function hallTime(h: RepHall | undefined): { clock: string; words: string } | null {
   if (!h?.recorded || h.best_frames == null || !(h.best_frames > 0)) return null;
-  const t = h.best_frames / HALL_FPS;
-  const m = Math.floor(t / 60);
-  return `${String(m).padStart(2, "0")}:${(t - m * 60).toFixed(2).padStart(5, "0")}`;
+  const hundredths = Math.floor((h.best_frames * 100) / HALL_FPS);
+  const [m, s, rest] = [Math.floor(hundredths / 6000), Math.floor(hundredths / 100) % 60, hundredths % 100];
+  const two = (n: number) => String(n).padStart(2, "0");
+  return { clock: `${two(m)}:${two(s)}.${two(rest)}`, words: `${m ? `${m}m ` : ""}${s}s ${rest * 10}ms` };
 }
 
 export interface Report {

@@ -784,6 +784,94 @@ test("MapScreen opens before the catalogue is decoded, and a prepared destinatio
   );
 });
 
+test("a dungeon map stays where it is when the floor changes", () => {
+  const React = require("../app/node_modules/react");
+  const {
+    renderToStaticMarkup,
+  } = require("../app/node_modules/react-dom/server");
+  const empty = () => null;
+  const stubs = new Proxy({}, { get: () => empty });
+  const reportHelpers = load("report.ts", {}, {});
+  const maps = load("maps.ts", { react: React, "./report": reportHelpers }, {});
+  const seen = [];
+  const { AreaMap } = load(
+    "screens/map/AreaMap.tsx",
+    {
+      react: React,
+      "./AreaSheets": stubs,
+      "./PanZoom": {
+        Paper: empty,
+        PanZoom: (props) => {
+          seen.push(props);
+          return null;
+        },
+      },
+      "../../components/icons": stubs,
+      "../../components/art": stubs,
+      "../../components/Maze": stubs,
+      "../../hints": stubs,
+      "../../beans": { useBeanSoil: () => [] },
+      "../../landmarks": {
+        LAND_KINDS: [],
+        LANDMARK: {},
+        useLandmarks: () => [],
+      },
+      "../../store": {
+        useShared: (_key, initial) => React.useState(initial),
+      },
+      "../../report": reportHelpers,
+      "../../maps": { ...maps, useMapIndex: () => null },
+    },
+    {},
+  );
+  const { MAP_DEFAULTS } = load(
+    "screens/map/prefs.ts",
+    { "../../maps": maps, "../../report": reportHelpers },
+    {},
+  );
+  const place = {
+    center: [0, 0],
+    span: 100,
+    dungeon: true,
+    within: null,
+    child: null,
+    adult: null,
+    floors: [
+      { name: "1F", y: 0, image: "one" },
+      { name: "2F", y: 10, image: "two" },
+    ],
+  };
+  // The map opens on the floor Link is on.
+  const floorShown = (y) =>
+    renderToStaticMarkup(
+      React.createElement(AreaMap, {
+        area: "Demo",
+        place,
+        report: { categories: [] },
+        game: { pos: [y, y, 0], facing: 0 },
+        linkPlace: "Demo",
+        linkEra: "adult",
+        prefs: MAP_DEFAULTS,
+        setPrefs: empty,
+        sel: null,
+        setSel: empty,
+        sheet: null,
+        setSheet: empty,
+        top: null,
+        settings: null,
+        onGo: empty,
+      }),
+    ).match(/class="on"[^>]*>(\dF)/)[1];
+  assert.equal(floorShown(0), "1F");
+  assert.equal(floorShown(12), "2F");
+  assert.equal(seen.length, 2);
+  assert.equal(
+    seen[0].focusKey,
+    seen[1].focusKey,
+    "a new focusKey would centre the map again",
+  );
+});
+
 test("bean soil names say which spot when an area holds two", () => {
   const React = require("../app/node_modules/react");
   const report = load("report.ts", {}, {});

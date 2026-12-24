@@ -43,7 +43,7 @@ containers, heart pieces, rupees, chests, Gold Skulltulas, dungeon maps/compasse
 of Fallen Foes, story, side quests and mini-games, plus each slot's place, age, in-game clock and save date. The golden
 test compares **619 entries** and every slot's totals and info.
 
-## Hall rematch records (found, not yet verified)
+## Hall rematch records (verified)
 
 The game keeps each timed rematch as a struct flag `DreamWorld_TimeTrial.<enemy gyaml>` (for example
 `DreamWorld_TimeTrial.Enemy_Stalfos`) with members `HaveRecordedTime` (Bool), `BestTimeFrame` (Float) and one more Float.
@@ -51,9 +51,27 @@ The game keeps each timed rematch as a struct flag `DreamWorld_TimeTrial.<enemy 
 `DreamWorld_BossrushBestTime_01/_02` (Float) with `DreamBossStage_HaveRecordedTime_BossRush[_01/_02]` (Bool). The names
 came from the game's event flows and the flag list, then were confirmed by membership in the list.
 
-**Unverified:** none of this PC's six slots holds a record, so the unit of `BestTimeFrame` is assumed to be 60 frames
-a second (`HALL_FPS`). One real rematch, saved, settles it. The Bronze, Silver, Gold and Master tiers are not in the
-game's files; they belong to the phone app.
+**[V]** A read-only check of 45 active and backup saves matching Longshot v3.2.0 (game revision 2982123) found
+no recorded rematch or boss-rush time. It checked the record flag and positive float together for each trial.
+
+**[V]** A single rematch counts 60 per second (`HALL_FPS`). On 2026-12-24, with Longshot nightly-1000, a Gohma rematch
+the game timed at 1:12.10 was saved as 4326.193, which is 72.10 seconds. The record flag was set in the same save.
+
+**[V]** Trials use the same 60. The save also keeps the game's own minutes, seconds and hundredths for each trial
+(`DreamWorld_BossrushResultMinute_01`, `...Second_01`, `...MilliSecond_01`), and all three agree with them: 20589.03 is
+5:43.15 (`_01`), 48623.07 is 13:30.38 (`_02`) and 98075.04 is 27:14.58 (all bosses). 216,000 is only the value of a trial
+with no record, which explains the [Longshot report](https://git.magicbean.dev/MagicBeanDev/Longshot/issues/4017) of
+216,000 beside a 30-minute display: the default of the separate minutes flag is 30.
+
+**[V]** The game cuts a time off at the hundredth and does not round it: with the live timer stopped at 25313.969 (421.899
+seconds) its own flags read 7:01.89.
+
+**[V]** Boss rematches and trials do not raise the boss defeat counter: `DefeatedEnemyNum.Enemy_DungeonBoss_Gohma` was 1
+before and after a Gohma rematch, and Morpha's was still 1 after beating it in a trial. Ordinary counters do rise: one
+rematch against the two `Enemy_Stalfos_Weak` took theirs from 5 to 7 (best time 2328.0007, shown by the game as 38.80),
+and Gohma's larvae went from 9 to 12. Other mini-bosses have not been checked. The save has no count of rematches won.
+
+The Bronze, Silver, Gold and Master tiers belong to the phone app.
 
 ## Provenance and legal
 

@@ -95,7 +95,12 @@ the player's network. [U]
 
 ## Things to know
 
-- Windows Firewall: the first time the app listens on the network, Windows asks whether to allow it; allow the Private
-  profile only. Linux (ufw) and macOS prompts differ.
+- Windows can block an inbound connection without prompting. On the desktop, the Second Screen panel looks up the
+  Windows connection profile for the bound LAN address and checks active policy for an inbound app rule that matches
+  the profile and port. This is a local diagnostic. A matching rule is only one part of reachability, which also
+  depends on rule scope, other security software and network settings.
+- If another device times out on a trusted home network, use the Private profile and allow the Ocarina Journal
+  executable on the TCP port shown in Settings. Restrict the rule to the Private profile and the local subnet.
+  Loopback-only mode is for this PC. The app does not elevate or create firewall rules.
 - The live connection is a `ws://` socket to the page's own address, which the page's `connect-src` allows.
 - Phones on a different VLAN or with client isolation turned on cannot reach the PC; that is a network setting.

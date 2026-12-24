@@ -72,6 +72,53 @@ function Qr({ text }: { text: string }) {
   );
 }
 
+type LanFirewall = {
+  network: "Public" | "Private" | "DomainAuthenticated" | "Unknown";
+  firewall: "NoAppRule" | "AppRuleFound" | "InboundRulesDisabled" | "NotRestrictedByDefault" | "Unknown";
+};
+
+function WindowsFirewallHelp({ url }: { url: string }) {
+  const [attempt, setAttempt] = useState(0);
+  const [result, setResult] = useState<LanFirewall | null>();
+  useEffect(() => {
+    let mounted = true;
+    setResult(undefined);
+    invoke<LanFirewall | null>("check_lan_firewall")
+      .then((value) => mounted && setResult(value))
+      .catch(() => mounted && setResult(null));
+    return () => {
+      mounted = false;
+    };
+  }, [url, attempt]);
+  const publicNetwork = result?.network === "Public";
+  const noAppRule = result?.firewall === "NoAppRule";
+  const rulesDisabled = result?.firewall === "InboundRulesDisabled";
+  const port = new URL(url).port || "80";
+
+  return (
+    <div className="set-note">
+      <div role="status">
+        {result === undefined && "Checking Windows Firewall…"}
+        {publicNetwork && <p>Windows classifies this connection as Public. On a trusted home network, change its network profile to Private.</p>}
+        {noAppRule && <p>No inbound Ocarina Journal allow rule for TCP port {port} was found on this network profile.</p>}
+        {rulesDisabled && <p>Windows Firewall is set to ignore inbound allow rules on this network profile.</p>}
+        {(result === null || result?.firewall === "Unknown") && <p>Windows Firewall settings could not be checked on this PC.</p>}
+      </div>
+      <details className="set-details">
+        <summary>Another device can’t connect</summary>
+        <p>Connect both devices to the same trusted home network and use the address shown above.</p>
+        <p>
+          Open <b>Windows Defender Firewall with Advanced Security</b>. In <b>Inbound Rules</b>, allow the Ocarina Journal executable on TCP port {port}. Use
+          the <b>Private</b> profile and restrict remote addresses to <b>Local subnet</b>. Windows may block the connection without showing a prompt.
+        </p>
+        <button className="set-btn ghost" disabled={result === undefined} onClick={() => setAttempt((n) => n + 1)}>
+          Check again
+        </button>
+      </details>
+    </div>
+  );
+}
+
 /** Showing the journal on another screen. The app serves it read-only; the commands are the backend's. */
 function SecondScreen({ s }: { s: LiveState }) {
   // (an app from before this setting existed sends no `remote`)
@@ -176,6 +223,7 @@ function SecondScreen({ s }: { s: LiveState }) {
           {shown}
         </p>
       )}
+      {r.enabled && r.lan && r.url && s.bridge_config_supported && <WindowsFirewallHelp url={r.url} />}
       <p className="set-warn">
         <b>Read-only.</b> Anyone on your network with the pairing code and the 4-digit code can see your journal, maps and saves progress. Don't forward this
         port to the internet. It stays on after you restart the app, until you turn it off.

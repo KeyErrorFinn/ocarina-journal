@@ -55,6 +55,7 @@ export function BridgeActions({ s }: { s: LiveState }) {
   const [sheet, setSheet] = useState<null | "enable" | "launch">(null);
   const [preview, setPreview] = useState<Preview | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
   // Whether longshot_env.txt already turns the bridge on (read-only check), so the card doesn't offer it twice.
   const [isOn, setIsOn] = useState(false);
   useEffect(() => {
@@ -63,10 +64,13 @@ export function BridgeActions({ s }: { s: LiveState }) {
       .then((p) => setIsOn(!!p.already))
       .catch(() => setIsOn(false));
   }, [s.mode, msg, persistent]);
-  const run = (cmd: string) =>
-    invoke<string>(cmd, { confirm: true })
+  const run = (cmd: string) => {
+    setBusy(true);
+    return invoke<string>(cmd, { confirm: true })
       .then(setMsg)
-      .catch((e) => setMsg(String(e)));
+      .catch((e) => setMsg(String(e)))
+      .finally(() => setBusy(false));
+  };
   if (s.mode === "live" || isRemote) return null;
   const added = preview ? preview.after.split(/\r?\n/).filter((l) => !preview.before.split(/\r?\n/).includes(l) && l) : [];
   return (
@@ -154,7 +158,7 @@ export function BridgeActions({ s }: { s: LiveState }) {
                     </pre>
                     <p className="small muted">{preview.exists ? "A backup copy of the old file is made first." : ""} You must restart the game afterwards.</p>
                     {!msg && (
-                      <button className="btn block" style={{ width: "100%", margin: ".6em 0" }} onClick={() => run("apply_enable_bridge")}>
+                      <button className="btn block" style={{ width: "100%", margin: ".6em 0" }} disabled={busy} onClick={() => run("apply_enable_bridge")}>
                         {preview.exists ? "Back up and apply" : "Create the file"}
                       </button>
                     )}
@@ -170,16 +174,16 @@ export function BridgeActions({ s }: { s: LiveState }) {
         <Sheet title="Start Longshot" onClose={() => setSheet(null)}>
           <div style={{ padding: "0 1.2em", lineHeight: 1.55, fontSize: ".9em" }}>
             <p>
-              This starts Longshot from your game folder with the control bridge on (<b>HOS_CONTROL={s.pipe || "longshot"}</b>, for this launch only) and your
-              normal saves. With a newer launcher's build it starts the way the launcher does, with your profile's mods, and Longshot may take a moment to get
-              the game ready first.
+              This starts your selected Longshot build with the control bridge on for this launch only (<b>HOS_CONTROL={s.pipe || "longshot"}</b>).
             </p>
             <p className="muted small">
-              If you usually start the game from the Longshot Launcher, that works too, but the bridge is off unless you turn it on.
+              {persistent
+                ? "Launcher profiles use their saves and mods. Longshot may take a moment to get the game ready."
+                : "For newer builds, you can select your Longshot Launcher AppImage in Settings → Game folder. The launcher uses its own save settings."}
             </p>
             {!msg && (
-              <button className="btn block" style={{ width: "100%", margin: ".6em 0" }} onClick={() => run("launch_game")}>
-                Start the game
+              <button className="btn block" style={{ width: "100%", margin: ".6em 0" }} disabled={busy} onClick={() => run("launch_game")}>
+                {busy ? "Starting Longshot…" : "Start the game"}
               </button>
             )}
             {msg && <p style={{ color: "var(--teal)" }}>{msg}</p>}

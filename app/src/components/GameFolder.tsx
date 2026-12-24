@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { invoke } from "../ipc";
 import type { LiveState } from "../model";
 import { SettingRow } from "./chrome";
@@ -11,6 +11,53 @@ const LOOKS_LIKE: GuideLine[] = [
   { depth: 3, name: "longshot.exe", file: true },
   { depth: 3, name: "romfs", note: "newer builds have data \u203a longshot_romfs.idx instead" },
 ];
+
+function LauncherAppImage() {
+  const [path, setPath] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    let mounted = true;
+    invoke<string | null>("get_linux_launcher")
+      .then((path) => mounted && setPath(path))
+      .catch((e) => mounted && setError(String(e)));
+    return () => {
+      mounted = false;
+    };
+  }, []);
+  const choose = (clear: boolean) => {
+    setBusy(true);
+    setError(null);
+    invoke<string | null>("choose_linux_launcher", { clear })
+      .then(setPath)
+      .catch((e) => setError(String(e)))
+      .finally(() => setBusy(false));
+  };
+  return (
+    <SettingRow
+      label="Longshot Launcher AppImage"
+      hint="Choose the launcher you normally use. Start game once uses it for newer builds and follows the launcher's save settings."
+      stack
+    >
+      {path && <code className="set-path selectable">{path}</code>}
+      <div className="set-btns">
+        <button className="set-btn ghost" disabled={busy} onClick={() => choose(false)}>
+          {path ? "Change AppImage…" : "Choose AppImage…"}
+        </button>
+        {path && (
+          <button className="set-btn ghost" disabled={busy} onClick={() => choose(true)}>
+            Clear choice
+          </button>
+        )}
+      </div>
+      {error && (
+        <p className="set-error" role="alert">
+          {error}
+        </p>
+      )}
+    </SettingRow>
+  );
+}
 
 /** Lets the player point the app at their game when the automatic search misses it. The app only reads the folder. */
 export function GameFolder({ s }: { s: LiveState }) {
@@ -76,6 +123,7 @@ export function GameFolder({ s }: { s: LiveState }) {
           </p>
         )}
       </SettingRow>
+      {s.bridge_config_supported === false && <LauncherAppImage />}
     </>
   );
 }

@@ -74,6 +74,7 @@ export function Hall({
   const card = useMapImage(open?.boss && open.have ? `bossname/${open.id.split("/").pop()}` : null);
 
   if (open) {
+    const best = hallTime(recordOf(open));
     const fights = entries.filter((e) => e.type === "battle_ended") as Extract<Entry, { type: "battle_ended" }>[];
     return (
       <>
@@ -113,13 +114,14 @@ export function Hall({
               )}
               <div className="card">
                 <h3>Best time</h3>
-                {hallTime(recordOf(open)) ? (
+                {best ? (
                   <>
                     <div className="big" style={{ fontSize: "2em" }}>
-                      {hallTime(recordOf(open))}
+                      {best.clock}
                     </div>
+                    <div className="small muted">{best.words}</div>
                     <p className="small muted">
-                      From the game's rematch record. The time unit is assumed (60 frames a second) and not yet confirmed against a real rematch.
+                      From the game's rematch record.{open.boss && " The game does not add boss rematches to the defeat count above."}
                     </p>
                   </>
                 ) : (
@@ -154,7 +156,8 @@ export function Hall({
       <span className="mid">
         {defeated(e) || IRON_KNUCKLES[e.id] ? label(e) : "???"}
         {IRON_KNUCKLES[e.id] && <span className="small foe-area">{prettyArea(area(e))}</span>}
-        <span className="time">{hallTime(recordOf(e)) ?? (e.variant?.have && !e.have ? "Variant defeated" : defeatStatus(e))}</span>
+        <span className="time">{hallTime(recordOf(e))?.clock ?? (e.variant?.have && !e.have ? "Variant defeated" : defeatStatus(e))}</span>
+        {hallTime(recordOf(e)) && <span className="time-words">{hallTime(recordOf(e))?.words}</span>}
       </span>
       <span className="chev" aria-hidden>
         ›
@@ -168,7 +171,7 @@ export function Hall({
         title="Hall of Foes"
         onLeft={onHome}
         right={<RefreshBtn />}
-        help="Every enemy kind and boss the game tracks, with whether you have defeated it. Defeat counts and rematch times are read from your save. The time unit is assumed and not yet confirmed."
+        help="Every enemy kind and boss the game tracks, with whether you have defeated it. Defeat counts and rematch times are read from your save. The game does not count boss rematches as defeats, but mini-boss rematches can count."
       />
       <div key="list" ref={report ? listRef : null} className="scroll grain">
         {!report ? (
@@ -187,7 +190,8 @@ export function Hall({
                   <div key={t.id} className={`listcard ${t.recorded ? "" : "locked"}`}>
                     <span className="mid" style={{ textAlign: "left" }}>
                       {t.label}
-                      <div className="time">{hallTime(t) ?? "Not yet"}</div>
+                      <div className="time">{hallTime(t)?.clock ?? "Not yet"}</div>
+                      {hallTime(t) && <div className="time-words">{hallTime(t)?.words}</div>}
                     </span>
                   </div>
                 ))}
