@@ -6,6 +6,18 @@ that changes what players see.
 
 ## Unreleased
 
+## 1.6.0 - 2026-12-24
+
+- Switching floors on a dungeon map keeps the same spot and zoom in view, instead of moving the map each time.
+- Dungeon maps let you choose a Water Temple water level or an alternate room layout when the game provides one.
+- Linux can start newer Longshot builds with the bridge on through a selected Launcher AppImage. Longshot no longer
+  inherits the library paths of Ocarina Journal's own AppImage.
+- Second Screen reports Windows Public network profiles and looks for a firewall rule for its local port.
+- Updating on Windows takes one step: run the new installer and choose OK. It closes the app, keeps your settings and
+  journal data, and opens the new version. This also works when updating from older releases.
+- Hall of Foes also writes rematch and trial times out in words, such as 1m 12s 100ms, and cuts them off at the
+  hundredth like the game, where some showed 0.01 seconds too much. The times are now checked against the game.
+
 ## 1.5.4 - 2026-12-17
 
 - **Scrollbars and remembered position.** Scrollable pages show a bronze thumb over a transparent track. Hall of Foes

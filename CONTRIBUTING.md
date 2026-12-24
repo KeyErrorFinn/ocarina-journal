@@ -25,16 +25,21 @@ Pick the smallest home that fits:
 
 ## Setting up
 
-You need Windows 10 or 11, or a Linux desktop, plus [Rust](https://rustup.rs) (stable), [Node.js](https://nodejs.org)
-20 or newer, [pnpm](https://pnpm.io) and the [Tauri 2 prerequisites](https://tauri.app/start/prerequisites/) for your
-system (Windows: WebView2 and the MSVC build tools; Linux: WebKitGTK 4.1 and GTK 3 development packages, for example
-`libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libayatana-appindicator3-dev patchelf` on Debian or Ubuntu). A
-Longshot install with your own game files is needed to see real data, but not to build or to run most tests.
+Use Windows 10 or 11, or a Linux desktop. Install [Git](https://git-scm.com/), [Rust](https://rustup.rs) stable,
+[Node.js](https://nodejs.org) 24 LTS, and [pnpm](https://pnpm.io) 12 to match CI. Install the
+[Tauri 2 prerequisites](https://tauri.app/start/prerequisites/) for your system.
+
+- **Windows:** install the Visual Studio Build Tools with the **Desktop development with C++** workload.
+  Use the MSVC Rust toolchain and make sure the Microsoft Edge WebView2 Runtime is installed.
+- **Linux:** install WebKitGTK 4.1 and GTK 3 development packages. On Debian or Ubuntu, use
+  `libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libayatana-appindicator3-dev patchelf`.
+
+Open a new terminal after installing the tools. You can build, open the app and run the standard checks without Longshot.
 
 ```powershell
 git clone https://github.com/KeyErrorFinn/ocarina-journal.git
 cd ocarina-journal/app
-pnpm install
+pnpm install --frozen-lockfile
 pnpm tauri dev        # the app, with hot reload for the interface
 ```
 
@@ -48,15 +53,18 @@ favicon is an explicitly bundled source asset.
 
 ## Checking your change
 
-Run what CI runs before you open a pull request:
+From the repository root, run the Rust checks before you open a pull request.
 
 ```powershell
-# from the repository root
+rustup component add rustfmt clippy   # only if missing
 cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
+```
 
-# from app/
+From `app/`, run the frontend checks.
+
+```powershell
 pnpm check            # type check, ESLint and Prettier
 pnpm build
 ```
@@ -66,12 +74,12 @@ TypeScript with Prettier (`app/.prettierrc.json`); CSS is kept as one rule per l
 
 ### Tests that need the game
 
-Some tests read a real game install and **skip silently** without one, so a green run on a machine without the
-game hasn't checked them. If your change touches game data (`crates/oj-gamedata`, `crates/oj-savefile`), run them
-against your own install too:
+The real-game checks in `oj-gamedata` **skip silently** when `OJ_TEST_GAME` is unset, as it is in CI. A setup
+without Longshot should leave the optional real-game variables unset. If your change touches game data
+(`crates/oj-gamedata`, `crates/oj-savefile`), run the relevant checks against your own install too:
 
 ```powershell
-$env:OJ_TEST_GAME = "C:\path\to\Longshot\<version>"     # the folder that holds romfs
+$env:OJ_TEST_GAME = "C:\path\to\built\Longshot\game"
 cargo test -p oj-gamedata
 ```
 

@@ -103,6 +103,42 @@ pub(crate) fn running_remote(app: &AppHandle) -> Option<Arc<oj_remote::Server>> 
     app.state::<RemoteSlot>().0.lock().unwrap().clone()
 }
 
+/// Desktop-only check of the network this server actually listens on. No pairing data or paths are returned.
+#[tauri::command]
+pub(crate) async fn check_lan_firewall(app: AppHandle) -> Option<serde_json::Value> {
+    let addr = running_remote(&app)?.addr();
+    if addr.ip().is_loopback() {
+        return None;
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        use std::process::Stdio;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        let powershell = std::path::PathBuf::from(std::env::var_os("SystemRoot")?)
+            .join("System32/WindowsPowerShell/v1.0/powershell.exe");
+        let mut command = std::process::Command::new(powershell);
+        command
+            .args(["-NoProfile", "-NonInteractive", "-Command", include_str!("windows_firewall.ps1")])
+            .env("OJ_FIREWALL_ADDR", addr.ip().to_string())
+            .env("OJ_FIREWALL_PORT", addr.port().to_string())
+            .env("OJ_FIREWALL_EXE", std::env::current_exe().ok()?)
+            .stdin(Stdio::null())
+            .creation_flags(CREATE_NO_WINDOW);
+        let output = tokio::time::timeout(
+            Duration::from_secs(10),
+            tokio::process::Command::from(command).kill_on_drop(true).output(),
+        )
+        .await
+        .ok()?
+        .ok()?;
+        if output.status.success() {
+            return serde_json::from_slice(&output.stdout).ok();
+        }
+    }
+    None
+}
+
 /// The state a browser on another device gets: no folder paths, no pipe name, no error text that could hold one.
 pub(crate) fn remote_view(s: &LiveState) -> serde_json::Value {
     let mut v = s.clone();

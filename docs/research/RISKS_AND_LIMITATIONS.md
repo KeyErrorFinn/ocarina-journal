@@ -87,7 +87,8 @@ Uncertain and the largest legal exposure.
 - Do not inject into or attach to the game process; do not use `ReadProcessMemory`.
 - Editing `longshot_env.txt`: only with explicit consent, show the exact line, back up the file, never touch other lines, never set `HOS_CONTROL_MEM` or `HOS_CONTROL_PEER_SID`.
 - Pipe name: random per launch when we launch the game; validate the server by checking the pipe's server process is `longshot.exe` (via `GetNamedPipeServerProcessId`, which the upstream client also uses **[C]** in `docs/control.md` sessions).
-- Signed installer and updates; no auto-elevation; per-user install by default; no firewall rules needed (no listening sockets except the optional loopback view).
+- Signed installer and updates; no auto-elevation; per-user install by default. The optional Second Screen stays on
+  loopback until the player allows other devices. The LAN option may need a scoped firewall rule on Windows.
 - Anti-cheat/AV: no hooking, no overlay injection, no driver.
 - Safe parsing: all file and pipe input is untrusted (size caps, bounds checks, fuzzing).
 

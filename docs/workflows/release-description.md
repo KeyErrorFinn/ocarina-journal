@@ -34,8 +34,8 @@ one-line body is only a placeholder.
    checked, and a link to `docs/releases/X.Y.Z-validation.md` when one exists. Public text assumes the maintainer
    tested everything they asked about; do not add "untested" caveats, but do not claim Linux gameplay was checked.
 5. **`## VirusTotal`**, placed just before the closing lines. Scan every package with VirusTotal and paste the output of
-   `VT_API_KEY=<key> python scripts/virustotal.py <folder holding the downloaded packages>`: a table of file, SHA-256
-   and a link to each result. If an engine flags a package, edit in a plain explanation (for example APEX, a
+   `$env:VT_API_KEY = "<key>"; python scripts/virustotal.py "<folder holding the downloaded packages>"` (PowerShell,
+   from the repository root): a table of file, SHA-256 and a link to each result. If an engine flags a package, edit in a plain explanation (for example APEX, a
    machine-learning engine, flags the unsigned Windows installer in every release so far; the other 69 find
    nothing). Uploads to VirusTotal are public, so only scan files that are already public release assets. Get a free
    key from the VirusTotal profile page; never commit it or paste it into a description.

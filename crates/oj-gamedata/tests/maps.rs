@@ -126,6 +126,29 @@ fn reads_the_game_maps() {
     assert!(oj_gamedata::maps::map_image(&files, "field/../x").is_err());
 }
 
+#[test]
+fn reads_dungeon_floor_views() {
+    let Ok(game) = std::env::var("OJ_TEST_GAME") else { return };
+    let files = oj_gamedata::files::GameFiles::open(std::path::Path::new(&game)).unwrap();
+    let idx = oj_gamedata::maps::map_index(&files).unwrap();
+    let water = &idx.places["WaterTemple"].floors;
+    for floor in water {
+        let mut levels: Vec<_> = floor.variants.iter().filter_map(|v| v.water_level).collect();
+        levels.dedup();
+        assert_eq!(levels, [1, 2, 3], "{}", floor.name);
+        assert_eq!(floor.image.as_deref(), Some(floor.variants[0].image.as_str()));
+    }
+    let first = water.iter().find(|f| f.name == "1F").unwrap();
+    let alternate = first.variants.iter().find(|v| v.water_level == Some(3) && v.room_state == Some(1)).unwrap();
+    let default = oj_gamedata::maps::map_image(&files, first.image.as_deref().unwrap()).unwrap();
+    let variant = oj_gamedata::maps::map_image(&files, &alternate.image).unwrap();
+    assert_eq!((variant.width, variant.height), (default.width, default.height));
+    assert_ne!(variant.rgba, default.rgba);
+    let forest = &idx.places["ForestTemple"].floors;
+    assert!(forest.iter().any(|f| f.variants.iter().any(|v| v.room_state == Some(1) && v.water_level.is_none())));
+    assert!(oj_gamedata::maps::map_image(&files, "floor/WaterTemple/1F/Lv9_Main").is_err());
+}
+
 /// The Lost Woods map parameters name no destinations and its picture draws no paths; both come from the scene.
 /// (Checked by hand on v3.1.1: four real exits, and about a hundred maze volumes inside the picture's frame.)
 #[test]

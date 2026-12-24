@@ -1088,8 +1088,8 @@ pub struct RepSlot {
     pub totals: BTreeMap<String, [u32; 2]>,
 }
 
-/// A rematch record as stored. `best_frames` is the game's `BestTimeFrame` float, **unit unverified**: the name says
-/// frames, but no save on hand held a record to check against.
+/// A rematch record as stored. `best_frames` is the game's `BestTimeFrame` float: 60 a second, for rematches and
+/// trials alike [V] (see `docs/research/IN_APP_NAME_READER.md`).
 #[derive(Debug, Serialize)]
 pub struct RepHall {
     pub id: String,

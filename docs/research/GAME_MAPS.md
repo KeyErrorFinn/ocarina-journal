@@ -144,11 +144,17 @@ The Zora's River ride starts at the soil and runs east along the upper bank to s
 75, 116, -18. The hole holding the Business Scrub Seed chest has its entrance at -16, 115, 15, which is not one of
 those stops. [V]
 
-## Not settled
+## Dungeon map views
 
-- **Water Temple** floors have three water levels (`_Lv1_` to `_Lv3_`). The app shows level 1; which level the game
-  shows when is not read. [U]
-- Dungeon states (`_State00_` / `_State01_`, e.g. after a switch) are not read; the app shows state 00. [U]
+- The floor map picker offers the water levels (`_Lv1_` to `_Lv3_`) and room layouts (`_State00_` and `_State01_`)
+  for textures present in the player's game files. [V] Checked the texture names and decoded the alternate maps in
+  Longshot v3.2.0. Choosing another Water Temple floor keeps the selected level when available.
+- The game data defines `WaterTemple_Room00_WaterLevel` as a saved integer, and the Water Temple map parameters
+  contain three tablet settings. [V] Checked the flag definitions, map parameters and local saves in v3.2.0.
+  The exact correspondence between save values and textures and the triggers for the room layouts are unverified. [U]
+  The app leaves the view selection to the player.
+
+## Not settled
 - Rooms revealed so far (the `Alpha` masks) are not used. The app shows every floor fully, like the original app's
   "Display Maps of Unexplored Dungeons" setting.
 - Some Hyrule Field entries (probably grottos, which have their own coordinates) fall outside every picture. [I]
@@ -203,6 +209,12 @@ The Tapestry screen shows the tapestry from the game's Threads of Time menu, bui
   otherwise leaves the panel empty, like the game's "???" for quests not reached. [I] That the game has both an
   empty cloth and a silhouette layer suggests it makes this distinction, but when it does has not been seen.
 - **`GameClear`** (the band at the bottom, with no silhouette) is woven when `Defeat_Ganon` is complete. [I]
+  The enum definitions in Longshot v3.2.0 (game revision 2982123) contain `Step_Defeat_Ganon` and no `Step_GameClear`.
+  [V] Checked `GameDataList.Product`. The in-game trigger remains [U].
+- **How to verify the transitions:** compare the in-game cloth and the matching saved quest step before the quest starts,
+  after it starts, and after it completes. Check the final band separately before and after the ending. Record the
+  Longshot version, game revision, quest step and visible state in words. A [Longshot test](https://git.magicbean.dev/MagicBeanDev/Longshot/pulls/3868)
+  inspected the model parts but did not reach the live tapestry page in its headless run.
 - **Quest names and objectives** come from the game's Threads of Time text, `ChallengeMsg/Info_<Quest>.msbt` in the
   `Mals` archive: `Name` is the title ("Awakening the Five Sages"), `<Step>` the story so far and
   `<Step>_NextAction` the objective ("Cross the Mirage Desert."). An objective ending in a colon is completed from

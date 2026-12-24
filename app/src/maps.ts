@@ -34,6 +34,12 @@ export interface MapFloor {
   name: string;
   y: number;
   image: string | null;
+  variants?: MapFloorVariant[];
+}
+export interface MapFloorVariant {
+  waterLevel: number | null;
+  roomState: number | null;
+  image: string;
 }
 export interface MapPlace {
   center: [number, number];

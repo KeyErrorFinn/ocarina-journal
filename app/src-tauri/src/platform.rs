@@ -54,6 +54,74 @@ pub fn needs_builder(program: &Path) -> bool {
     program.file_stem().is_some_and(|s| s.eq_ignore_ascii_case(GAME_PROGRAMS[0]))
 }
 
+pub fn check_launcher_appimage(path: &Path) -> Result<(), String> {
+    use std::io::Read;
+    if !path.is_absolute()
+        || !path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("appimage"))
+        || !path.is_file()
+    {
+        return Err("Choose an existing Longshot Launcher .AppImage file.".into());
+    }
+    let mut header = [0; 11];
+    std::fs::File::open(path)
+        .and_then(|mut file| file.read_exact(&mut header))
+        .map_err(|_| "Could not read the selected AppImage.".to_string())?;
+    if &header[..4] != b"\x7fELF" || !matches!(&header[8..], b"AI\x01" | b"AI\x02") {
+        return Err("The selected file is not an AppImage.".into());
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = path.metadata().map_err(|_| "Could not read AppImage permissions.")?.permissions().mode();
+        if mode & 0o111 == 0 {
+            return Err("Make the Launcher AppImage executable, then choose it again.".into());
+        }
+    }
+    Ok(())
+}
+
+/// The Linux launcher's own shortcut entry point, with an explicit build folder.
+pub fn launcher_appimage_command(path: &Path, game: &Path, endpoint: &str) -> std::process::Command {
+    let mut command = std::process::Command::new(path);
+    command.arg("--play").arg(game).env("HOS_CONTROL", endpoint);
+    leave_appimage(&mut command);
+    command
+}
+
+/// Our own AppImage points library, GTK and other search paths at the files packed inside it. A program started from
+/// the app must not load those, so take them out of what it inherits. Does nothing outside an AppImage.
+pub fn leave_appimage(command: &mut std::process::Command) {
+    if !cfg!(target_os = "linux") {
+        return;
+    }
+    let Some(root) = std::env::var("APPDIR").ok().filter(|d| d.starts_with('/')) else { return };
+    let vars = std::env::vars_os().filter_map(|(k, v)| Some((k.into_string().ok()?, v.into_string().ok()?)));
+    for (name, value) in without_appimage(vars, &root) {
+        match value {
+            Some(value) => command.env(name, value),
+            None => command.env_remove(name),
+        };
+    }
+}
+
+/// The variables to change for a program outside the AppImage unpacked at `root`: its new value, or `None` to remove it.
+fn without_appimage(vars: impl Iterator<Item = (String, String)>, root: &str) -> Vec<(String, Option<String>)> {
+    let root = root.trim_end_matches('/');
+    let inside = |p: &str| p.strip_prefix(root).is_some_and(|rest| rest.is_empty() || rest.starts_with('/'));
+    vars.filter_map(|(name, value)| {
+        // Set by the AppImage's start-up to values that don't name its folder.
+        if ["APPIMAGE", "APPDIR", "ARGV0", "OWD", "GTK_THEME", "PYTHONDONTWRITEBYTECODE"].contains(&name.as_str()) {
+            return Some((name, None));
+        }
+        if !value.split(':').any(inside) {
+            return None;
+        }
+        let kept: Vec<&str> = value.split(':').filter(|p| !p.is_empty() && !inside(p)).collect();
+        Some((name, (!kept.is_empty()).then(|| kept.join(":"))))
+    })
+    .collect()
+}
+
 /// A process name as Longshot's programs are compared: without `.exe`, and in lower case.
 fn stem(name: &str) -> String {
     let name = name.to_ascii_lowercase();
@@ -101,6 +169,45 @@ mod tests {
         assert_eq!(game_binary(&root), root.join(&new));
         assert!(needs_builder(&game_binary(&root)));
         std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn passes_the_selected_build_to_the_appimage_as_one_argument() {
+        let launcher = Path::new("/home/player/Applications/Longshot Launcher.AppImage");
+        let build = Path::new("/home/player/Games/Longshot Build");
+        let socket = "/home/player/.local/share/ocarina-journal/control.sock";
+        let command = launcher_appimage_command(launcher, build, socket);
+        assert_eq!(command.get_program(), launcher);
+        assert!(command.get_args().eq([std::ffi::OsStr::new("--play"), build.as_os_str()]));
+        assert!(command.get_envs().any(|(key, value)| key == "HOS_CONTROL" && value == Some(socket.as_ref())));
+        assert!(check_launcher_appimage(Path::new("choose-a-relative.AppImage")).is_err());
+    }
+
+    #[test]
+    fn a_started_program_does_not_inherit_our_appimages_paths() {
+        let root = "/tmp/.mount_OcarinAbC";
+        let vars = [
+            ("APPDIR", root.to_string()),
+            ("APPIMAGE", "/home/player/Applications/Ocarina.Journal.AppImage".into()),
+            ("LD_LIBRARY_PATH", format!("{root}/usr/lib/:{root}/lib/:")),
+            ("PATH", format!("{root}/usr/bin/:/usr/local/bin:/usr/bin")),
+            ("XDG_DATA_DIRS", format!("{root}/usr/share:/usr/share:/home/player/.local/share/flatpak/exports/share")),
+            ("GTK_PATH", format!("{root}//usr/lib/gtk-3.0")),
+            ("GTK_THEME", "Adwaita:dark".into()),
+            ("HOME", "/home/player".into()),
+            ("ELSEWHERE", format!("{root}2/usr/lib")),
+        ];
+        let changed = without_appimage(vars.into_iter().map(|(k, v)| (k.to_string(), v)), root);
+        let expected = [
+            ("APPDIR", None),
+            ("APPIMAGE", None),
+            ("LD_LIBRARY_PATH", None),
+            ("PATH", Some("/usr/local/bin:/usr/bin")),
+            ("XDG_DATA_DIRS", Some("/usr/share:/home/player/.local/share/flatpak/exports/share")),
+            ("GTK_PATH", None),
+            ("GTK_THEME", None),
+        ];
+        assert_eq!(changed, expected.map(|(k, v)| (k.to_string(), v.map(String::from))));
     }
 
     #[test]

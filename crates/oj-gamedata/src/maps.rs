@@ -122,6 +122,16 @@ pub struct Floor {
     /// The floor's base height (metres); a thing is on the highest floor at or below it (plus a small margin).
     pub y: f32,
     pub image: Option<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub variants: Vec<FloorVariant>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FloorVariant {
+    pub water_level: Option<u8>,
+    pub room_state: Option<u8>,
+    pub image: String,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -162,13 +172,32 @@ fn field_texture(files: &GameFiles, name: &str) -> Option<String> {
     (!name.is_empty() && files.exists(&format!("UI/CustomTex/Map/Field/{name}.bntx.zs"))).then(|| name.to_string())
 }
 
-/// The dungeon floor's main picture: `<D>_<F>_Main`, or the first state's (`_State00_Main`), or, in the Water Temple,
-/// the first water level's (`_Lv1_...`). Which level the game shows when is not read here (unverified).
-fn floor_texture(files: &GameFiles, dungeon: &str, floor: &str) -> Option<String> {
-    ["Main", "State00_Main", "Lv1_Main", "Lv1_State00_Main"]
-        .map(|v| format!("{dungeon}_{floor}_{v}"))
-        .into_iter()
-        .find(|n| files.exists(&format!("UI/CustomTex/Map/Dungeon/{n}.bntx.zs")))
+// The first four entries keep the original fallback order for the default floor picture.
+const FLOOR_TEXTURES: [(&str, Option<u8>, Option<u8>); 12] = [
+    ("Main", None, None),
+    ("State00_Main", None, Some(0)),
+    ("Lv1_Main", Some(1), None),
+    ("Lv1_State00_Main", Some(1), Some(0)),
+    ("State01_Main", None, Some(1)),
+    ("Lv1_State01_Main", Some(1), Some(1)),
+    ("Lv2_Main", Some(2), None),
+    ("Lv2_State00_Main", Some(2), Some(0)),
+    ("Lv2_State01_Main", Some(2), Some(1)),
+    ("Lv3_Main", Some(3), None),
+    ("Lv3_State00_Main", Some(3), Some(0)),
+    ("Lv3_State01_Main", Some(3), Some(1)),
+];
+
+fn floor_texture_path(dungeon: &str, floor: &str, suffix: &str) -> String {
+    format!("UI/CustomTex/Map/Dungeon/{dungeon}_{floor}_{suffix}.bntx.zs")
+}
+
+fn floor_textures<'a>(
+    files: &'a GameFiles,
+    dungeon: &'a str,
+    floor: &'a str,
+) -> impl Iterator<Item = (&'static str, Option<u8>, Option<u8>)> + 'a {
+    FLOOR_TEXTURES.into_iter().filter(move |(suffix, ..)| files.exists(&floor_texture_path(dungeon, floor, suffix)))
 }
 
 fn exits(param: Option<&Val>) -> Vec<Exit> {
@@ -312,8 +341,20 @@ pub fn map_index(files: &GameFiles) -> Result<MapIndex, Error> {
             let min = p.get("MinFloor").and_then(Val::int).unwrap_or(0) as i64;
             for (k, f) in p.get("Floor").map(|f| f.as_arr()).unwrap_or_default().iter().enumerate() {
                 let name = floor_name(min + k as i64);
-                let image = floor_texture(files, id, &name).map(|_| format!("floor/{id}/{name}"));
-                place.floors.push(Floor { name, y: num(f.get("TransY")).unwrap_or(0.0), image });
+                let base = format!("floor/{id}/{name}");
+                let mut variants: Vec<_> = floor_textures(files, id, &name)
+                    .enumerate()
+                    .map(|(i, (suffix, water_level, room_state))| FloorVariant {
+                        water_level,
+                        room_state,
+                        image: if i == 0 { base.clone() } else { format!("{base}/{suffix}") },
+                    })
+                    .collect();
+                let image = (!variants.is_empty()).then_some(base);
+                if variants.len() == 1 {
+                    variants.clear();
+                }
+                place.floors.push(Floor { name, y: num(f.get("TransY")).unwrap_or(0.0), image, variants });
             }
         } else {
             if !has_banc(id) {
@@ -461,7 +502,22 @@ fn over(base: &mut Image, top: &Image, fade: f32) {
     }
 }
 
-/// A map picture by its index name: `world`, `field/<texture>`, `floor/<dungeon>/<floor>`, or a picture of the
+fn dungeon_image(files: &GameFiles, dungeon: &str, floor: &str, suffix: Option<&str>) -> Result<Image, Error> {
+    let suffix = suffix
+        .or_else(|| floor_textures(files, dungeon, floor).next().map(|(suffix, ..)| suffix))
+        .ok_or_else(|| Error::Game(format!("no map for {dungeon} {floor}")))?;
+    let top = decode_named(files, &floor_texture_path(dungeon, floor, suffix), None)?;
+    // The dungeon's `All` picture is the soft shadow of every floor; the game draws the floor over it.
+    match decode_named(files, &format!("UI/CustomTex/Map/Dungeon/{dungeon}_All.bntx.zs"), None) {
+        Ok(mut base) => {
+            over(&mut base, &top, 0.45);
+            Ok(base)
+        }
+        Err(_) => Ok(top),
+    }
+}
+
+/// A map picture by its index name: `world`, `field/<texture>`, `floor/<dungeon>/<floor>[/<variant>]`, or a picture of the
 /// Threads of Time tapestry, `tapestry/<base|shadow|woven>`. Returns RGBA.
 /// Names are checked to be plain identifiers, so this only ever reads the game's own map files.
 pub fn map_image(files: &GameFiles, name: &str) -> Result<Image, Error> {
@@ -469,17 +525,9 @@ pub fn map_image(files: &GameFiles, name: &str) -> Result<Image, Error> {
     match parts.as_slice() {
         ["world"] => decode_named(files, COMMON_BNTX, Some(WORLD_TEXTURE)),
         ["field", t] if safe(t) => decode_named(files, &format!("UI/CustomTex/Map/Field/{t}.bntx.zs"), None),
-        ["floor", d, f] if safe(d) && safe(f) => {
-            let main = floor_texture(files, d, f).ok_or_else(|| Error::Game(format!("no map for {d} {f}")))?;
-            let top = decode_named(files, &format!("UI/CustomTex/Map/Dungeon/{main}.bntx.zs"), None)?;
-            // The dungeon's `All` picture is the soft shadow of every floor; the game draws the floor over it.
-            match decode_named(files, &format!("UI/CustomTex/Map/Dungeon/{d}_All.bntx.zs"), None) {
-                Ok(mut base) => {
-                    over(&mut base, &top, 0.45);
-                    Ok(base)
-                }
-                Err(_) => Ok(top),
-            }
+        ["floor", d, f] if safe(d) && safe(f) => dungeon_image(files, d, f, None),
+        ["floor", d, f, suffix] if safe(d) && safe(f) && FLOOR_TEXTURES.iter().any(|(v, ..)| v == suffix) => {
+            dungeon_image(files, d, f, Some(suffix))
         }
         ["tapestry", layer] => crate::tapestry::tapestry_image(files, layer),
         ["bossname", boss] if safe(boss) => boss_title(files, boss),
